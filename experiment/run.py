@@ -99,7 +99,16 @@ class Cloud:
     def assign(self, identity, traits):
         if self.dry:
             return (CONTROL_VALUE if self.rng.random() < 0.5 else "v1"), True
-        flag = self.client.get_experiment_flag(FLAG, identifier=identity, traits=traits)
+        for attempt in range(40):  # a network outage pauses the run instead of crashing it
+            try:
+                flag = self.client.get_experiment_flag(FLAG, identifier=identity, traits=traits)
+                break
+            except Exception as e:
+                print(f"Flagsmith unreachable ({type(e).__name__}); retrying in 30 s "
+                      f"[{attempt + 1}/40]", flush=True)
+                time.sleep(30)
+        else:
+            raise RuntimeError("Flagsmith unreachable for 20 minutes; stopping")
         enrolled = getattr(flag, "experiment", None) is not None
         return str(getattr(flag, "value", "") or ""), enrolled
 
