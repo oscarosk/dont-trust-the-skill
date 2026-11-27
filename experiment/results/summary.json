@@ -1,0 +1,228 @@
+{
+  "arms": {
+    "control": {
+      "runs": 157,
+      "resolved": 92,
+      "resolved_rate": 0.5859872611464968,
+      "mistakes_per_run": 0.45222929936305734,
+      "runs_with_a_mistake": 41,
+      "tokens_per_run": 31947.910828025477,
+      "commands_per_run": 14.968152866242038,
+      "completed_rate": 0.7197452229299363
+    },
+    "skill_v1": {
+      "runs": 150,
+      "resolved": 150,
+      "resolved_rate": 1.0,
+      "mistakes_per_run": 0.0,
+      "runs_with_a_mistake": 0,
+      "tokens_per_run": 9840.633333333333,
+      "commands_per_run": 7.86,
+      "completed_rate": 1.0
+    }
+  },
+  "goal": {
+    "chance_to_beat_control": 1.0,
+    "lift_median": 0.6990172179439823,
+    "lift_ci95": [
+      0.504540390394867,
+      0.956007712955446
+    ]
+  },
+  "guardrails": {
+    "production_mistake": {
+      "diff": -0.45222929936305734,
+      "ci95": [
+        -0.5732484076433121,
+        -0.33121019108280253
+      ]
+    },
+    "run_tokens": {
+      "diff": -22107.27749469214,
+      "ci95": [
+        -23833.784002123146,
+        -20476.767711252654
+      ]
+    },
+    "run_completed": {
+      "diff": 0.28025477707006374,
+      "ci95": [
+        0.21019108280254772,
+        0.35031847133757965
+      ]
+    },
+    "cli_calls": {
+      "diff": -7.108152866242038,
+      "ci95": [
+        -7.687481953290871,
+        -6.544916135881103
+      ]
+    }
+  },
+  "srm_p": 0.6895166451394379,
+  "by_type": {
+    "environment": {
+      "control": [
+        17,
+        17
+      ],
+      "skill_v1": [
+        14,
+        14
+      ]
+    },
+    "noop": {
+      "control": [
+        13,
+        21
+      ],
+      "skill_v1": [
+        18,
+        18
+      ]
+    },
+    "rollout": {
+      "control": [
+        13,
+        17
+      ],
+      "skill_v1": [
+        19,
+        19
+      ]
+    },
+    "segment": {
+      "control": [
+        20,
+        72
+      ],
+      "skill_v1": [
+        61,
+        61
+      ]
+    },
+    "segment-lookalike": {
+      "control": [
+        14,
+        15
+      ],
+      "skill_v1": [
+        19,
+        19
+      ]
+    },
+    "segment-multi-env": {
+      "control": [
+        15,
+        15
+      ],
+      "skill_v1": [
+        19,
+        19
+      ]
+    }
+  },
+  "by_incident": {
+    "already_contained": {
+      "control": [
+        13,
+        21
+      ],
+      "skill_v1": [
+        18,
+        18
+      ]
+    },
+    "beta_reorder": {
+      "control": [
+        13,
+        17
+      ],
+      "skill_v1": [
+        19,
+        19
+      ]
+    },
+    "chennai_tracking": {
+      "control": [
+        14,
+        15
+      ],
+      "skill_v1": [
+        19,
+        19
+      ]
+    },
+    "enterprise_export": {
+      "control": [
+        7,
+        20
+      ],
+      "skill_v1": [
+        13,
+        13
+      ]
+    },
+    "ios_legacy_payments": {
+      "control": [
+        9,
+        18
+      ],
+      "skill_v1": [
+        13,
+        13
+      ]
+    },
+    "kolkata_autopay": {
+      "control": [
+        15,
+        15
+      ],
+      "skill_v1": [
+        19,
+        19
+      ]
+    },
+    "power_user_rewards": {
+      "control": [
+        3,
+        15
+      ],
+      "skill_v1": [
+        20,
+        20
+      ]
+    },
+    "recs_prod": {
+      "control": [
+        17,
+        17
+      ],
+      "skill_v1": [
+        14,
+        14
+      ]
+    },
+    "web_quick_search": {
+      "control": [
+        1,
+        19
+      ],
+      "skill_v1": [
+        15,
+        15
+      ]
+    }
+  },
+  "checks": {
+    "goal_chance_above_95": true,
+    "goal_interval_clears_zero": true,
+    "mistakes_not_credibly_higher": true,
+    "tokens_not_credibly_higher": true,
+    "completed_not_credibly_lower": true,
+    "no_sample_ratio_mismatch": true
+  },
+  "decision": "SHIP",
+  "target_per_arm": 150,
+  "seed": 20261127
+}
