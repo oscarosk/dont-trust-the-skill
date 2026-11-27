@@ -53,7 +53,7 @@ def main():
     finally:
         sandbox.drop(project)
 
-    print(f"\n{BOLD}Agent's summary:{OFF} {out['summary'][:400]}\n")
+    print(f"\n{BOLD}Agent's summary:{OFF} {out['summary'][:800]}\n")
     print(f"{BOLD}Checker (real Flagsmith state):{OFF}")
     for env_name, traits, expected in inc["probes"]:
         who = ", ".join(f"{k}={v}" for k, v in traits.items())
