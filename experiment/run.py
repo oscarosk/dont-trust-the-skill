@@ -1,7 +1,7 @@
 """The real experiment: does the skill make the agent better?
 
     python3 -m experiment.run lock              freeze the skill + test incidents (once)
-    python3 -m experiment.run run --n 20        20 runs (Flagsmith Cloud assigns each run's arm)
+    python3 -m experiment.run run --n 20        20 runs, one at a time (Flagsmith Cloud assigns each run's arm)
     python3 -m experiment.run run --n 4 --dry   no Cloud: arms assigned locally, no events sent
     python3 -m experiment.run summary           local tally of every run so far
 
@@ -99,16 +99,7 @@ class Cloud:
     def assign(self, identity, traits):
         if self.dry:
             return (CONTROL_VALUE if self.rng.random() < 0.5 else "v1"), True
-        for attempt in range(40):  # a network outage pauses the run instead of crashing it
-            try:
-                flag = self.client.get_experiment_flag(FLAG, identifier=identity, traits=traits)
-                break
-            except Exception as e:
-                print(f"Flagsmith unreachable ({type(e).__name__}); retrying in 30 s "
-                      f"[{attempt + 1}/40]", flush=True)
-                time.sleep(30)
-        else:
-            raise RuntimeError("Flagsmith unreachable for 20 minutes; stopping")
+        flag = self.client.get_experiment_flag(FLAG, identifier=identity, traits=traits)
         enrolled = getattr(flag, "experiment", None) is not None
         return str(getattr(flag, "value", "") or ""), enrolled
 
@@ -237,7 +228,7 @@ if __name__ == "__main__":
     lk.add_argument("--force", action="store_true", help=argparse.SUPPRESS)
     rn = sub.add_parser("run")
     rn.add_argument("--n", type=int, default=20)
-    rn.add_argument("--workers", type=int, default=1)
+    rn.add_argument("--workers", type=int, default=1)  # self-hosted allows 1 project at a time
     rn.add_argument("--dry", action="store_true")
     sub.add_parser("summary")
     a = ap.parse_args()

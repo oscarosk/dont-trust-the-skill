@@ -78,15 +78,44 @@ right.
 
 _Full tables, intervals and checks: [`experiment/results/summary.md`](experiment/results/summary.md)._
 
-**Flagsmith's verdict:** _screenshot of the experiment page_
+**Flagsmith's verdict** on the experiment, in its own dashboard: **> 99% chance the
+skill is better, +71.1% incidents resolved, credible interval +48.9% to +93.3%**, and
+*"Consider rolling out Variant_1"*. Our script's cross-check, from the run log, agrees:
++70% (+50% to +96%).
 
-**Flagsmith and our log agree** _(to be filled from the dashboard)_:
+![Flagsmith's results for Skill v1 vs no skill](docs/screenshots/experiment-results.jpeg)
 
-| | Flagsmith dashboard | Run log | Why they differ |
+### Flagsmith and our log, side by side
+
+| | Flagsmith dashboard | Our run log |
+|---|---|---|
+| Runs without the skill | 167 exposures, 58.1% resolved | 157 runs with an outcome, 59% resolved |
+| Runs with the skill | 160 exposures, 99.4% resolved | 150 runs, 100% resolved |
+
+The two records differ by 19 runs, and here is why. A network outage crashed batch 3
+at run 78. Our runner had already queued that batch's remaining runs, and they kept
+running in the background until we stopped it, so about 19 runs reported to Flagsmith
+but never reached our log. (We have since fixed the runner: a crash now cancels every
+queued run.) Those runs follow the same pattern, and one of them, run 0077, is why the
+skill shows 159 of 160 in Flagsmith: its result was lost in the outage. One more run,
+0055, hit a sandbox error after its exposure and has no outcome in our log. **Both
+records reach the same decision by a wide margin.**
+
+### Is it just the turn limit?
+
+Every run had the same budget of 15 turns, set before any run. 28% of runs without
+the skill hit it; every run with the skill finished, in about 8 commands. So we split
+the runs without the skill:
+
+| Runs without the skill | Runs | Resolved | Hurt users who were fine |
 |---|---|---|---|
-| Exposures without skill | _ | 157 | run 0055: exposure recorded, then a sandbox error, so no outcome |
-| Exposures with skill | _ | 150 | a network outage stopped batch 3; run 0077's events may not have reached Flagsmith |
-| Resolved without / with | _ | 92 / 150 | the same two runs |
+| Finished within the limit | 113 | 80 (71%) | 31 (27%) |
+| Hit the 15-turn limit | 44 | 12 (27%) | 10 |
+| **All runs with the skill** | **150** | **150 (100%)** | **0** |
+
+Even the runs that finished normally got 29% wrong, and more than a quarter of them
+switched a feature off for people who were fine. Extra turns can't undo damage
+already done.
 
 ## Before we tested the skill, we tested our test
 
@@ -95,7 +124,7 @@ An **A/A check** on identical values ("same" vs "same", 200 identities): exposur
 warning. The dashboard still said *"Consider rolling out Variant_1"*. That is what
 noise looks like, and why our rule needs **95% and an interval that clears zero**.
 
-_screenshot of the A/A page_
+![Flagsmith's A/A check: identical versions, and the banner still suggests a winner](docs/screenshots/aa-check.jpeg)
 
 ## The scorecard, answered
 
