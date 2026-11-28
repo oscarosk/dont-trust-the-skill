@@ -5,7 +5,7 @@
     python3 -m experiment.followup summary
 
 Arms: control (no skill), skill_v1 (the exact skill the experiment tested, experiment/skill-v1)
-and skill_v1_1 (the published skill: v1 plus an approval step).
+and skill_v1_1 (v1 split into two turns; experiment 2 rejected it, frozen in experiment/skill-v1.1).
 
 Modes (one per batch, same for every arm):
   alone     the experiment's setting: "there is nobody to ask, act on your own judgement".
@@ -34,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(HERE, "followup")
 SKILLS = {"skill_v1": os.path.join(HERE, "skill-v1", "SKILL.md"),
-          "skill_v1_1": os.path.join(ROOT, "skill", "flagsmith-incident-response", "SKILL.md")}
+          "skill_v1_1": os.path.join(HERE, "skill-v1.1", "SKILL.md")}
 ARMS = ["control", "skill_v1", "skill_v1_1"]
 INCIDENTS = {"followup": FOLLOWUP, "test": TEST, "all": {**TEST, **FOLLOWUP}, "dev": DEV}
 ALL_INCIDENTS = {**DEV, **TEST, **FOLLOWUP}

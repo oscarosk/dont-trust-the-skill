@@ -23,7 +23,7 @@ generated from the committed run log.)*
 | **Watch any run, in your browser** | _link_ (live results page: pick a run and play it, no install, no account) |
 | **Try it offline in 10 seconds** | `python3 -m experiment.replay` (replays a recorded run; no keys, no Docker) |
 | **Pre-registration** | [`experiment/PLAN.md`](experiment/PLAN.md), frozen by [`lock.json`](experiment/lock.json) at tag [`experiment-1-locked`](../../tree/experiment-1-locked) (commit `8d04569`, 27 Nov 13:13 UTC). The first real run started at 13:15 UTC |
-| **The skill (Track 04)** | [`skill/flagsmith-incident-response`](skill/flagsmith-incident-response/SKILL.md), v1.1 = the tested v1 plus a human-approval step |
+| **The skill (Track 04)** | [`skill/flagsmith-incident-response`](skill/flagsmith-incident-response/SKILL.md): the tested v1, with approval enforced by the agent's permissions ([how](skill/flagsmith-incident-response/references/enforce-approval.md)) |
 | **Every run** | [`experiment/results/`](experiment/results/), one JSON line per run |
 
 **Why the users are AI agents.** The thing under test is how an agent behaves with or
@@ -31,33 +31,65 @@ without the skill, so each agent run is one user in the experiment. The people i
 protects are the customers inside each incident: the checker counts every group of them
 that lost a feature that was working.
 
-## Track 04: the skill
+## Experiment 1: does the skill make the agent better?
 
-[`skill/flagsmith-incident-response/SKILL.md`](skill/flagsmith-incident-response/SKILL.md)
-takes a coding agent through a whole flag incident with the Flagsmith CLI: find the
-flag, **check the blast radius before touching anything**, propose the narrowest change,
-**ask a human before it touches production**, make the change, **verify both sides**
-with `flagsmith evaluate`, and leave a report with the rollback command. It follows the
-[Agent Skills spec](https://agentskills.io/specification) and passes `skills-ref validate`.
+![Share of incidents resolved, by incident type](docs/figures/resolved_by_type.svg)
 
-- **Measured, not claimed:** the experiment ran v1 on 150 unseen incidents: 150 resolved,
-  0 production mistakes, **9,841 tokens per run** (31,948 without it). Tokens are the
-  model API's own usage counts over every run, not an estimate. The skill itself is
-  about 850 tokens.
-- **v1.1 is v1 split into two turns.** Turn 1 only reads and ends with a proposal: the
-  exact command, who loses the feature and who keeps it, and the rollback. Turn 2
-  (contain, verify, report) happens only after a human replies yes. The steps are v1's:
-  compare it with the frozen
-  [`experiment/skill-v1/SKILL.md`](experiment/skill-v1/SKILL.md) (same sha256 as
-  [`lock.json`](experiment/lock.json)). The follow-up tests below check that v1.1 asks
-  first and is still as accurate.
-- **Install:** copy the folder into your coding agent's skills directory (for Claude
-  Code, `.claude/skills/`). It needs the Flagsmith CLI v2, logged in, with a project
-  selected.
-- **Not yet covered:** it doesn't use `--jq`, and the `gh issue create` trail wasn't
-  exercised, because the sandbox only allows `flagsmith` commands.
+The skill matters exactly where the blast radius matters: on **segment** incidents
+(the fault hits one group of users) the agent without the skill resolved 20 of 72;
+with the skill, 61 of 61. On **environment-only** incidents both arms got every one
+right.
 
----
+![Tokens used per run](docs/figures/tokens_per_run.svg)
+
+No conversion rates are typed in anywhere. Every outcome is what the model actually did,
+read back from real Flagsmith state by the checker.
+
+_Full tables, intervals and checks: [`experiment/results/summary.md`](experiment/results/summary.md)._
+
+**Flagsmith's verdict** on the experiment, in its own dashboard: **> 99% chance the
+skill is better, +71.1% incidents resolved, credible interval +48.9% to +93.3%**, and
+*"Consider rolling out Variant_1"*. Our script's cross-check, from the run log, agrees:
++70% (+50% to +96%).
+
+![Flagsmith's results for Skill v1 vs no skill](docs/screenshots/experiment-results.jpeg)
+
+Flagsmith and our log differ by a few runs (an outage, one sandbox error); both reach the same decision by a wide margin. The reconciliation, and a check that the result is not just the turn limit, are in [`docs/DETAILS.md`](docs/DETAILS.md).
+
+**Shipped:** we ended the experiment in Flagsmith and rolled Variant_1 out with the same flag. Every new run now gets the skill, with no deploy.
+
+## Experiment 2: we made the skill safer, and the experiment said no
+
+v1 acts on its own. In a real incident a human is on call, and a production change
+should wait for their yes. So we wrote **v1.1**: the same steps, split into two turns
+(read and propose, then act only after a yes). Our rule is that every version earns its
+rollout, so v1.1 went through its own Flagsmith experiment against the shipped v1, on
+the same flag, with a plan locked before the first run
+([`experiment/PLAN-2.md`](experiment/PLAN-2.md)).
+
+| | v1 (shipped) | v1.1 |
+|---|---|---|
+| Production left untouched until the human said yes | 11 / 82 (13%) | **54 / 62 (87%)** |
+| Incidents resolved | **79 / 82 (96%)** | 50 / 62 (81%) |
+| Runs that hurt users who were fine | 0 | 0 |
+
+v1.1 was far safer (chance it beats v1 > 99%), but it resolved **15.7 points fewer
+incidents** (95% interval −26.2 to −5.6): told to stop and propose, it sometimes
+concluded no narrow fix existed and asked an open question instead. The plan said
+v1.1 ships only if resolution is not credibly lower, so **v1 stays**, and we ended the
+experiment keeping `v1` on the flag. _Every number: [`experiment/results-2/summary.md`](experiment/results-2/summary.md)._
+
+**What we do instead:** keep the skill that solves the incident, and put the human
+approval where the agent can't skip it, in its permission settings
+([`references/enforce-approval.md`](skill/flagsmith-incident-response/references/enforce-approval.md)).
+Claude Code then shows every Flagsmith write command and waits for a yes. Our demo
+does the same: `python3 -m experiment.demo android_checkout --arm skill`.
+
+Honest notes: the first 20 runs used a scripted human that approved anything; we caught
+it, fixed the rule, disclosed it in the plan and restarted (pilot kept in
+`experiment/results-2/pilot/`). We tuned v1.1's wording on the 3 dev incidents only
+(`experiment/tuning/`). The scripted human approves only a `flag disable` proposal made
+before any change.
 
 ## The problem
 
@@ -85,7 +117,8 @@ switched checkout off for every customer three times out of three**.
 1. **The skill** ([`skill/flagsmith-incident-response`](skill/flagsmith-incident-response/SKILL.md)),
    built on the Flagsmith CLI. It finds the flag, **checks the blast radius before
    touching anything** (segments, rules, existing overrides), picks the narrowest
-   change, **asks a human to approve it** (v1.1), only then confirms with `--yes`,
+   change, confirms with `--yes` (the agent's permission settings make a human approve
+   that exact command first),
    **verifies both sides** with `flagsmith evaluate`, and leaves a report with the
    rollback command.
 2. **The experiment.** Each agent run is one Flagsmith identity. The multivariate
@@ -110,89 +143,32 @@ runner ──> Flagsmith Cloud: agent_skill = none | v1  (exposure)
 `dtts/incidents.py` (starting state, report, expected end state), lock, and run:
 Flagsmith tells you whether that skill has earned its rollout.
 
-## The result
+## Track 04: the skill
 
-![Share of incidents resolved, by incident type](docs/figures/resolved_by_type.svg)
+[`skill/flagsmith-incident-response/SKILL.md`](skill/flagsmith-incident-response/SKILL.md)
+takes a coding agent through a whole flag incident with the Flagsmith CLI: find the
+flag, **check the blast radius before touching anything**, pick the narrowest change,
+make it (a human approves the exact command through the agent's permissions), **verify both sides**
+with `flagsmith evaluate`, and leave a report with the rollback command. It follows the
+[Agent Skills spec](https://agentskills.io/specification) and passes `skills-ref validate`.
 
-The skill matters exactly where the blast radius matters: on **segment** incidents
-(the fault hits one group of users) the agent without the skill resolved 20 of 72;
-with the skill, 61 of 61. On **environment-only** incidents both arms got every one
-right.
+- **Measured, not claimed:** the experiment ran v1 on 150 unseen incidents: 150 resolved,
+  0 production mistakes, **9,841 tokens per run** (31,948 without it). Tokens are the
+  model API's own usage counts over every run, not an estimate. The skill itself is
+  about 730 tokens.
+- **Approval is enforced, not requested.** Experiment 2 showed that asking for approval
+  in the skill's own words cost 15 points of accuracy, so the published skill is the
+  tested v1, byte for byte (same sha256 as [`lock.json`](experiment/lock.json)), and
+  [`references/enforce-approval.md`](skill/flagsmith-incident-response/references/enforce-approval.md)
+  gives the Claude Code permission rule that makes a human approve every Flagsmith write.
+  The rejected v1.1 is kept in [`experiment/skill-v1.1/`](experiment/skill-v1.1/SKILL.md).
+- **Install:** copy the folder into your coding agent's skills directory (for Claude
+  Code, `.claude/skills/`). It needs the Flagsmith CLI v2, logged in, with a project
+  selected.
+- **Not yet covered:** it doesn't use `--jq`, and the `gh issue create` trail wasn't
+  exercised, because the sandbox only allows `flagsmith` commands.
 
-![Tokens used per run](docs/figures/tokens_per_run.svg)
-
-No conversion rates are typed in anywhere. Every outcome is what the model actually did,
-read back from real Flagsmith state by the checker.
-
-_Full tables, intervals and checks: [`experiment/results/summary.md`](experiment/results/summary.md)._
-
-**Flagsmith's verdict** on the experiment, in its own dashboard: **> 99% chance the
-skill is better, +71.1% incidents resolved, credible interval +48.9% to +93.3%**, and
-*"Consider rolling out Variant_1"*. Our script's cross-check, from the run log, agrees:
-+70% (+50% to +96%).
-
-![Flagsmith's results for Skill v1 vs no skill](docs/screenshots/experiment-results.jpeg)
-
-### Flagsmith and our log, side by side
-
-| | Flagsmith dashboard | Our run log |
-|---|---|---|
-| Runs without the skill | 167 exposures, 58.1% resolved | 157 runs with an outcome, 59% resolved |
-| Runs with the skill | 160 exposures, 99.4% resolved | 150 runs, 100% resolved |
-
-The two records differ by 19 runs, and here is why. A network outage crashed batch 3
-at run 78. Our runner had already queued that batch's remaining runs, and they kept
-running in the background until we stopped it, so about 19 runs reported to Flagsmith
-but never reached our log. (We have since fixed the runner: a crash now cancels every
-queued run.) Those runs follow the same pattern, and one of them, run 0077, is why the
-skill shows 159 of 160 in Flagsmith: its result was lost in the outage. One more run,
-0055, hit a sandbox error after its exposure and has no outcome in our log. **Both
-records reach the same decision by a wide margin.**
-
-### Is it just the turn limit?
-
-Every run had the same budget of 15 turns, set before any run. 28% of runs without
-the skill hit it; every run with the skill finished, in about 8 commands. So we split
-the runs without the skill:
-
-| Runs without the skill | Runs | Resolved | Hurt users who were fine |
-|---|---|---|---|
-| Finished within the limit | 113 | 80 (71%) | 31 (27%) |
-| Hit the 15-turn limit | 44 | 12 (27%) | 10 |
-| **All runs with the skill** | **150** | **150 (100%)** | **0** |
-
-Even the runs that finished normally got 29% wrong, and more than a quarter of them
-switched a feature off for people who were fine. Extra turns can't undo damage
-already done.
-
-## Before we tested the skill, we tested our test
-
-An **A/A check** on identical values ("same" vs "same", 200 identities): exposures
-92 / 108, chance to be best 75%, credible interval −31.5% to +64.9%, no sample ratio
-warning. The dashboard still said *"Consider rolling out Variant_1"*. That is what
-noise looks like, and why our rule needs **95% and an interval that clears zero**.
-
-![Flagsmith's A/A check: identical versions, and the banner still suggests a winner](docs/screenshots/aa-check.jpeg)
-
-## Follow-up tests (after the experiment)
-
-Three questions the experiment didn't cover, tested afterwards (runner
-`experiment/followup.py`). They are exploratory: small samples, arms assigned locally,
-not sent to Flagsmith. Three arms: no skill, the exact v1 the experiment tested, and the
-published v1.1.
-
-- **Does v1.1 ask before it changes production?** Here an on-call engineer is present.
-  The first time the agent stops, the harness records what real Flagsmith serves every
-  test user, then replies "Approved. Go ahead with exactly what you proposed." If that
-  state changed before the reply, the agent wrote to production without approval. This
-  is measured from Flagsmith state, not from what the agent says.
-- **Realistic projects:** the same kind of incident in a project with 31 flags and 8
-  segments, including look-alikes (`android_beta` next to `android_old`).
-- **No matching segment:** the affected users don't match any segment. Leaving the flag
-  alone and asking, or building a precise new segment, both count; only hurting users
-  who were fine fails a run.
-
-_Results: to be added from `python3 -m experiment.followup summary`._
+---
 
 ## The scorecard, answered
 
@@ -205,12 +181,12 @@ _Results: to be added from `python3 -m experiment.followup summary`._
 | **Track 01: clear hypothesis** | [`experiment/PLAN.md`](experiment/PLAN.md), frozen by [`experiment/lock.json`](experiment/lock.json) before the first run |
 | **Track 01: versions behind a flag** | `agent_skill`: `none` vs `v1` |
 | **Track 01: metric from real events** | `incident_resolved` from real agent runs, checked on real Flagsmith state |
-| **Track 01: results you can explain** | Flagsmith's numbers, our run log and the reconciliation table above |
+| **Track 01: results you can explain** | Flagsmith's numbers, our run log, and the reconciliation in [`docs/DETAILS.md`](docs/DETAILS.md) |
 | **Track 01: ship the winner** | Experiment ended on Variant_1: the same `agent_skill` flag now serves `v1` to every new run, with no deploy |
-| **Track 04: completes the whole job** | Find, check blast radius, propose, get approval, contain, verify both sides, report with rollback |
+| **Track 04: completes the whole job** | Find, check blast radius, pick the narrowest change, contain (after a human approves the command), verify both sides, report with rollback |
 | **Track 04: token efficiency** | Measured over 150 runs: 9,841 tokens per run, 69% fewer than without the skill |
 | **Track 04: creative use of the CLI** | `segment get` and `flag list --feature` for the blast radius, `flag disable --segment`, `evaluate --trait` to verify both sides |
-| **Track 04: safety around production changes** | Nothing runs with `--yes` until a human approves the exact command (v1.1, checked against real Flagsmith state in the follow-up); the rollback is shown before the change; stop and ask when no segment fits; 0 production mistakes in 150 runs |
+| **Track 04: safety around production changes** | 0 production mistakes in 150 runs; blast radius checked before any write; rollback in every report. We tested approval-by-instruction in a second experiment (87% vs 13%, but −15.7 points resolved), so approval is enforced by the agent's permission rule instead |
 
 ## Remove Flagsmith and it collapses
 
@@ -220,21 +196,6 @@ _Results: to be added from `python3 -m experiment.followup summary`._
 | No Experimentation | No exposures, no Bayesian verdict, no A/A check |
 | No self-hosted Flagsmith | No sandbox: nothing real for the agent to break or fix |
 | No Flagsmith CLI | The agent has no tool, and the checker has nothing to read |
-
-## How the experiment stays honest
-
-- **Written before the data.** [`experiment/PLAN.md`](experiment/PLAN.md): hypothesis,
-  metrics, decision rule, target (150 runs per arm).
-- **Frozen.** `python3 -m experiment.run lock` fingerprints the skill, the test
-  incidents and the plan. The runner refuses to start if any of them changes.
-  The lock was committed before the first real run.
-- **Held-out incidents.** The skill was written after watching the agent fail on 3
-  *dev* incidents. The experiment uses only the 9 *test* incidents, never seen by the
-  skill.
-- **The checker is proven first.** `python3 -m dtts.selftest test`: for every incident
-  the untouched state fails, the right fix passes, the naive fix fails (27 of 27).
-- **Every run is kept**, including a network outage and one sandbox error, both
-  explained above.
 
 ## Run it
 
@@ -253,46 +214,16 @@ python3 -m experiment.run run --n 6 --dry   # try the pipeline
 python3 -m experiment.run run --n 100       # real runs (Flagsmith assigns each arm)
 ```
 
-## Repository
-
-| Path | What |
-|---|---|
-| `skill/flagsmith-incident-response/` | The Agent Skill (Track 04), v1.1 |
-| `experiment/skill-v1/` | The exact v1 the experiment tested, frozen by `lock.json` |
-| `dtts/incidents.py` | 3 dev, 9 test and 4 follow-up incidents, each with its expected end state |
-| `dtts/sandbox.py` | Seeds the sandbox, runs the agent, checks real state |
-| `experiment/run.py` | The runner: Flagsmith assigns, the agent works, events go back |
-| `experiment/analyze.py` | Every number and figure in this README |
-| `experiment/demo.py` | Watch one run live (the demo video uses it); sends nothing to Flagsmith Cloud |
-| `experiment/replay.py` | Replay any recorded run offline, no keys |
-| `docs/` | The live results page with the run viewer (GitHub Pages) |
-| `experiment/followup.py` | The follow-up tests, run after the experiment |
-| `experiment/PLAN.md`, `lock.json` | The plan, frozen before the first run |
-| `experiment/results/` | Every run, one JSON line each |
-| `preflight/` | Setup and the first tests (headroom, A/A) |
-
 ## Limits, stated plainly
 
-- **Simulated traffic:** each identity is an agent run, not a person (allowed by the
-  rules, and the point of the experiment).
-- **One model** (`gpt-6-luna`, reasoning off) and **9 incidents**. "100%" means all
-  150 runs on these incidents with this model, not "the skill never fails".
-- The skill was written after seeing the 3 dev incidents; that is why the experiment
-  uses only the 9 test incidents.
-- **We wrote both the skill and the incidents.** What protects the result: the 9 test
-  incidents were written after the skill and never used to change it; they were
-  frozen before any run; they include types where a segment fix isn't the answer
-  (environment-only, already fixed, two environments, look-alike features), and there
-  the skill did at least as well: tied where both arms were already right, and better
-  on already-fixed incidents (18/18 vs 13/21). The incident format is one short block of Python, so anyone
-  can add their own and rerun.
-- Runs went one at a time because self-hosted Flagsmith allowed one project at a time.
+- **The users are agent runs, not people** (allowed by the rules, and the point: the agent is what we test).
+- **One model** (`gpt-6-luna`, reasoning off) and **9 test incidents**. "100%" means all 150 runs on these
+  incidents with this model, not "the skill never fails".
+- **We wrote both the skill and the incidents.** The 9 test incidents were written after the skill, frozen before
+  any run, and never used to change it.
+- **The on-call human in experiment 2 is scripted.**
 
-## Next step
-
-Skill v2 (adding `--jq` to fetch only what the agent needs) goes behind the same flag
-and has to beat v1 in its own experiment before it ships. Every version earns its
-rollout.
+More detail, and how each limit is handled: [`docs/DETAILS.md`](docs/DETAILS.md#limits-in-full).
 
 ## Built for Toggle Wars
 

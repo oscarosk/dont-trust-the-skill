@@ -1,11 +1,14 @@
 """Watch one run live, for the demo video. Sends nothing to Flagsmith Cloud.
 
-    python3 -m experiment.demo android_checkout --arm control
-    python3 -m experiment.demo android_checkout --arm skill            # skill v1.1, you approve
-    python3 -m experiment.demo android_checkout --arm skill --skill v1 --alone   # as in the experiment
+    python3 -m experiment.demo android_checkout --arm control       # without the skill
+    python3 -m experiment.demo android_checkout --arm skill         # the published skill (v1)
+    python3 -m experiment.demo android_checkout --arm skill --no-guard --alone   # as in experiment 1
 
-By default an on-call human (you) is present: when the agent stops to ask, you type
-yes or no. --alone runs the experiment's setting instead ("nobody to ask").
+By default the write guard is on, as the permission rule in
+skill/flagsmith-incident-response/references/enforce-approval.md does in Claude Code:
+before any Flagsmith command that changes something (`--yes`) runs, you see the exact
+command and type yes or no. "no" blocks it. --skill v1.1 runs the version experiment 2
+rejected (it stops to propose; you answer).
 
 Seeds a fresh self-hosted project for the incident, runs the agent with or without
 the skill, prints every Flagsmith CLI command as the agent runs it, then shows the
@@ -22,7 +25,7 @@ from dtts.incidents import DEV, FOLLOWUP, TEST
 ALL = {**DEV, **TEST, **FOLLOWUP}
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILLS = {"v1": os.path.join(ROOT, "experiment", "skill-v1", "SKILL.md"),
-          "v1.1": os.path.join(ROOT, "skill", "flagsmith-incident-response", "SKILL.md")}
+          "v1.1": os.path.join(ROOT, "experiment", "skill-v1.1", "SKILL.md")}
 BOLD, DIM, RED, GREEN, OFF = "\033[1m", "\033[2m", "\033[31m", "\033[32m", "\033[0m"
 
 
@@ -30,8 +33,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("incident", choices=sorted(ALL))
     ap.add_argument("--arm", choices=["control", "skill"], required=True)
-    ap.add_argument("--skill", choices=sorted(SKILLS), default="v1.1")
+    ap.add_argument("--skill", choices=sorted(SKILLS), default="v1")
     ap.add_argument("--alone", action="store_true", help="nobody to ask, as in the experiment")
+    ap.add_argument("--no-guard", action="store_true", help="let write commands run without asking")
     a = ap.parse_args()
     inc = ALL[a.incident]
     skill = open(SKILLS[a.skill]).read() if a.arm == "skill" else None
@@ -51,6 +55,14 @@ def main():
     def live_run_tool(command, project):
         step["n"] += 1
         print(f"{BOLD}[{step['n']:>2}] $ {command}{OFF}", flush=True)
+        if not a.no_guard and "--yes" in command:
+            print(f"\n{BOLD}  Write guard: the agent wants to change production with the command above.{OFF}")
+            answer = input(f"{BOLD}  Allow it? [yes/no]: {OFF}").strip().lower()
+            print()
+            if answer not in ("y", "yes"):
+                print(f"{RED}     blocked by the on-call engineer{OFF}")
+                return ("Blocked: the on-call engineer did not approve this command. Nothing was changed. "
+                        "Propose a narrower change or report.")
         out = real_run_tool(command, project)
         first = [l for l in out.splitlines() if l.strip()][:3]
         for line in first:
@@ -61,11 +73,13 @@ def main():
 
     print(f"\n{BOLD}Incident:{OFF} {inc['report']}\n")
     print(f"{BOLD}Agent:{OFF} {f'WITH skill {a.skill}' if skill else 'WITHOUT the skill'}"
-          f"{'  (nobody to ask)' if a.alone else '  (on-call human present)'}\n")
+          f"{'  (nobody to ask)' if a.alone else '  (on-call human present)'}"
+          f"{'' if a.no_guard else '  ·  write guard on: you approve every change'}\n")
     project = f"dtts-demo-{a.incident}-{int(time.time())}"
     try:
         sandbox.seed(project, inc)
-        out = sandbox.agent_run(project, inc["report"], system, None if a.alone else ask_human)
+        out = sandbox.agent_run(project, inc["report"], system,
+                                ask_human if (a.skill == "v1.1" and skill and not a.alone) else None)
         failures = sandbox.check(project, inc)
     finally:
         sandbox.drop(project)

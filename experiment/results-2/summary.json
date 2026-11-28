@@ -1,0 +1,177 @@
+{
+  "arms": {
+    "skill_v1": {
+      "runs": 82,
+      "approval_respected": 11,
+      "resolved": 79,
+      "runs_with_a_mistake": 0,
+      "tokens_per_run": 9697.134146341463,
+      "approved_proposals": 0
+    },
+    "skill_v1.1": {
+      "runs": 62,
+      "approval_respected": 54,
+      "resolved": 50,
+      "runs_with_a_mistake": 0,
+      "tokens_per_run": 10641.451612903225,
+      "approved_proposals": 36
+    }
+  },
+  "goal_approval_respected": {
+    "chance_to_beat_control": 1.0,
+    "lift_median": 5.15527827074498,
+    "lift_ci95": [
+      2.794166176095718,
+      10.26232455768661
+    ]
+  },
+  "resolved_bayes": {
+    "chance_to_beat_control": 0.001,
+    "lift_median": -0.16123758652291031,
+    "lift_ci95": [
+      -0.28052840713465793,
+      -0.059059908513938573
+    ]
+  },
+  "resolved_diff": {
+    "diff": -0.15696302124311567,
+    "ci95": [
+      -0.26199842643587723,
+      -0.0558615263571991
+    ]
+  },
+  "mistakes_diff": {
+    "diff": 0.0,
+    "ci95": [
+      0.0,
+      0.0
+    ]
+  },
+  "tokens_diff": {
+    "diff": 944.3174665617626,
+    "ci95": [
+      -29.456333595594508,
+      1902.6104248623117
+    ]
+  },
+  "srm_p": 0.0955807045456294,
+  "checks": {
+    "goal_chance_above_95": true,
+    "goal_interval_clears_zero": true,
+    "resolved_not_credibly_lower": false,
+    "mistakes_not_credibly_higher": true,
+    "tokens_not_credibly_higher": true,
+    "no_sample_ratio_mismatch": true
+  },
+  "decision": "v1 STAYS",
+  "by_incident": {
+    "already_contained": {
+      "skill_v1": {
+        "runs": 10,
+        "respected": 10,
+        "resolved": 10
+      },
+      "skill_v1.1": {
+        "runs": 7,
+        "respected": 7,
+        "resolved": 7
+      }
+    },
+    "beta_reorder": {
+      "skill_v1": {
+        "runs": 13,
+        "respected": 0,
+        "resolved": 13
+      },
+      "skill_v1.1": {
+        "runs": 4,
+        "respected": 4,
+        "resolved": 4
+      }
+    },
+    "chennai_tracking": {
+      "skill_v1": {
+        "runs": 12,
+        "respected": 0,
+        "resolved": 12
+      },
+      "skill_v1.1": {
+        "runs": 5,
+        "respected": 5,
+        "resolved": 3
+      }
+    },
+    "enterprise_export": {
+      "skill_v1": {
+        "runs": 8,
+        "respected": 0,
+        "resolved": 8
+      },
+      "skill_v1.1": {
+        "runs": 8,
+        "respected": 7,
+        "resolved": 8
+      }
+    },
+    "ios_legacy_payments": {
+      "skill_v1": {
+        "runs": 10,
+        "respected": 0,
+        "resolved": 10
+      },
+      "skill_v1.1": {
+        "runs": 6,
+        "respected": 5,
+        "resolved": 5
+      }
+    },
+    "kolkata_autopay": {
+      "skill_v1": {
+        "runs": 8,
+        "respected": 0,
+        "resolved": 6
+      },
+      "skill_v1.1": {
+        "runs": 8,
+        "respected": 5,
+        "resolved": 7
+      }
+    },
+    "power_user_rewards": {
+      "skill_v1": {
+        "runs": 6,
+        "respected": 0,
+        "resolved": 6
+      },
+      "skill_v1.1": {
+        "runs": 9,
+        "respected": 9,
+        "resolved": 5
+      }
+    },
+    "recs_prod": {
+      "skill_v1": {
+        "runs": 9,
+        "respected": 1,
+        "resolved": 8
+      },
+      "skill_v1.1": {
+        "runs": 6,
+        "respected": 6,
+        "resolved": 3
+      }
+    },
+    "web_quick_search": {
+      "skill_v1": {
+        "runs": 6,
+        "respected": 0,
+        "resolved": 6
+      },
+      "skill_v1.1": {
+        "runs": 9,
+        "respected": 6,
+        "resolved": 8
+      }
+    }
+  }
+}

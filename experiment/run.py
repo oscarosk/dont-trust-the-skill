@@ -44,10 +44,10 @@ FLAG = "agent_skill"
 # skill in skill/flagsmith-incident-response/ is v1.1 = v1 + an approval step.
 SKILLS = {"v1": os.path.join(HERE, "skill-v1", "SKILL.md")}
 CONTROL_VALUE = "none"
-V11 = os.path.join(ROOT, "skill", "flagsmith-incident-response", "SKILL.md")
+V11 = os.path.join(HERE, "skill-v1.1", "SKILL.md")   # frozen; experiment 2 rejected it
 
 # Experiment 1 is the default and its settings above are unchanged (its lock still
-# matches). Experiment 2 runs on the same flag after v1 shipped: v1 is now the control.
+# matches). The published skill (skill/flagsmith-incident-response/) is v1 again. Experiment 2 runs on the same flag after v1 shipped: v1 is now the control.
 EXP = {
     "1": {"lock": LOCK, "plan": "PLAN.md", "results": RESULTS, "skills": SKILLS,
           "control": CONTROL_VALUE, "mode": "alone"},
