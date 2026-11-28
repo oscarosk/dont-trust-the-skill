@@ -35,8 +35,11 @@ def fs(args, project=None, check=True, timeout=60):
 
 
 def clear_leftovers():
-    """Delete sandbox projects (dtts-...) left by an interrupted run. Self-hosted
-    Flagsmith allows one project per organisation at a time."""
+    """Delete sandbox projects (names starting with dtts-) left by an interrupted run.
+
+    Self-hosted Flagsmith allows one project per organisation at a time, so a
+    leftover would block every later run.
+    """
     _, out = fs(["project", "list", "--json"], check=False)
     for name in set(re.findall(r'"name":\s*"(dtts-[^"]+)"', out)):
         drop(name)
@@ -90,6 +93,8 @@ def check(name, inc):
     for i, (env_name, traits, expected) in enumerate(inc["probes"]):
         flags = evaluate(name, env_name, traits, f"probe-{i}")
         for feat, want in expected.items():
+            if want is None:  # either state is acceptable for this feature
+                continue
             got = flags.get(feat, {}).get("enabled")
             if got is not want:
                 failures.append({

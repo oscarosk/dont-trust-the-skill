@@ -99,7 +99,16 @@ class Cloud:
     def assign(self, identity, traits):
         if self.dry:
             return (CONTROL_VALUE if self.rng.random() < 0.5 else "v1"), True
-        flag = self.client.get_experiment_flag(FLAG, identifier=identity, traits=traits)
+        for attempt in range(40):  # a network outage pauses the run instead of crashing it
+            try:
+                flag = self.client.get_experiment_flag(FLAG, identifier=identity, traits=traits)
+                break
+            except Exception as e:
+                print(f"Flagsmith unreachable ({type(e).__name__}); retrying in 30 s "
+                      f"[{attempt + 1}/40]", flush=True)
+                time.sleep(30)
+        else:
+            raise RuntimeError("Flagsmith unreachable for 20 minutes; stopping")
         enrolled = getattr(flag, "experiment", None) is not None
         return str(getattr(flag, "value", "") or ""), enrolled
 
@@ -176,23 +185,41 @@ def cmd_run(n, workers, dry):
     cloud = Cloud(dry)
     write = threading.Lock()
     print(f"batch {batch}: {n} runs, {workers} at a time -> {path}", flush=True)
+    # Runs are handed out one by one, never queued ahead: if the batch crashes or is
+    # stopped, no run can report to Flagsmith without also being written to the log.
+    jobs = iter(enumerate(order))
     with cf.ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(one_run, cloud, batch, i, k, lock_id) for i, k in enumerate(order)]
-        for fut in cf.as_completed(futures):
-            row = fut.result()
-            with write, open(path, "a") as f:
-                f.write(json.dumps(row) + "\n")
-            if row.get("skipped"):
-                status = f"SKIPPED ({row['skipped']})"
-            elif row.get("error"):
-                status = f"ERROR {row['error'][:120]}"
-            else:
-                status = (f"{'RESOLVED' if row['resolved'] else 'not resolved':<12} "
-                          f"mistakes {row['mistakes']}  tokens {row['tokens']:>6}  "
-                          f"commands {len(row['commands'])}")
-            print(f"{row['identity']}  {str(row.get('arm')):<9} {row['incident']:<20} {status}", flush=True)
+        running = set()
+
+        def hand_out():
+            nxt = next(jobs, None)
+            if nxt is not None:
+                running.add(pool.submit(one_run, cloud, batch, nxt[0], nxt[1], lock_id))
+
+        for _ in range(workers):
+            hand_out()
+        while running:
+            done, _ = cf.wait(running, return_when=cf.FIRST_COMPLETED)
+            for fut in done:
+                running.discard(fut)
+                _report(fut.result(), path, write)
+                hand_out()
     cloud.close()
     summarize([path])
+
+
+def _report(row, path, write):
+    with write, open(path, "a") as f:
+        f.write(json.dumps(row) + "\n")
+    if row.get("skipped"):
+        status = f"SKIPPED ({row['skipped']})"
+    elif row.get("error"):
+        status = f"ERROR {row['error'][:120]}"
+    else:
+        status = (f"{'RESOLVED' if row['resolved'] else 'not resolved':<12} "
+                  f"mistakes {row['mistakes']}  tokens {row['tokens']:>6}  "
+                  f"commands {len(row['commands'])}")
+    print(f"{row['identity']}  {str(row.get('arm')):<9} {row['incident']:<20} {status}", flush=True)
 
 
 def summarize(paths):

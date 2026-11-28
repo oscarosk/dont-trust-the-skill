@@ -17,6 +17,25 @@ Pre-registered decision rule: **ship**. *(Numbers from [`experiment/results/summ
 
 > **Live results:** _link_ · **Demo video (3 min):** _link_ · **Skill (Track 04):** [`skill/flagsmith-incident-response`](skill/flagsmith-incident-response/SKILL.md)
 
+## Track 04: the skill
+
+[`skill/flagsmith-incident-response/SKILL.md`](skill/flagsmith-incident-response/SKILL.md)
+takes a coding agent through a whole flag incident with the Flagsmith CLI: find the
+flag, **check the blast radius before touching anything**, make the narrowest change,
+**verify both sides** with `flagsmith evaluate`, and leave a report with the rollback
+command. It follows the [Agent Skills spec](https://agentskills.io/specification) and
+passes `skills-ref validate`.
+
+- **Measured, not claimed:** 150 runs on unseen incidents, 150 resolved, 0 production
+  mistakes, **9,841 tokens per run** (31,948 without it).
+- **Install:** copy the folder into your coding agent's skills directory (for Claude
+  Code, `.claude/skills/`). It needs the Flagsmith CLI v2, logged in, with a project
+  selected.
+- **Not yet covered:** it doesn't use `--jq` (the tested version is frozen; a v2 would
+  have to earn its rollout the same way), and the `gh issue create` trail wasn't
+  exercised, because the sandbox only allows `flagsmith` commands. The follow-up tests
+  below cover the "no matching segment, so stop and ask" path.
+
 ---
 
 ## The problem
@@ -64,6 +83,10 @@ runner ──> Flagsmith Cloud: agent_skill = none | v1  (exposure)
 ```
 
 **The model proposes; real Flagsmith state decides.** Nobody types in a success rate.
+
+**Reuse it for your own skill.** Swap in any `SKILL.md`, describe incidents in
+`dtts/incidents.py` (starting state, report, expected end state), lock, and run:
+Flagsmith tells you whether that skill has earned its rollout.
 
 ## The result
 
@@ -125,6 +148,20 @@ warning. The dashboard still said *"Consider rolling out Variant_1"*. That is wh
 noise looks like, and why our rule needs **95% and an interval that clears zero**.
 
 ![Flagsmith's A/A check: identical versions, and the banner still suggests a winner](docs/screenshots/aa-check.jpeg)
+
+## Follow-up tests (after the experiment)
+
+Two questions the experiment didn't cover, tested afterwards with new incidents
+(`FOLLOWUP` in `dtts/incidents.py`, runner `experiment/followup.py`). They are
+exploratory: small samples, arms assigned locally, not sent to Flagsmith.
+
+- **Realistic projects:** the same kind of incident in a project with 31 flags and 8
+  segments, including look-alikes (`android_beta` next to `android_old`).
+- **No matching segment:** the affected users don't match any segment. Leaving the flag
+  alone and asking, or building a precise new segment, both count; only hurting users
+  who were fine fails a run.
+
+_Results: to be added from `python3 -m experiment.followup summary`._
 
 ## The scorecard, answered
 
@@ -192,6 +229,8 @@ python3 -m experiment.run run --n 100       # real runs (Flagsmith assigns each 
 | `dtts/sandbox.py` | Seeds the sandbox, runs the agent, checks real state |
 | `experiment/run.py` | The runner: Flagsmith assigns, the agent works, events go back |
 | `experiment/analyze.py` | Every number and figure in this README |
+| `experiment/demo.py` | Watch one run live (the demo video uses it); sends nothing to Flagsmith Cloud |
+| `experiment/followup.py` | The follow-up tests, run after the experiment |
 | `experiment/PLAN.md`, `lock.json` | The plan, frozen before the first run |
 | `experiment/results/` | Every run, one JSON line each |
 | `preflight/` | Setup and the first tests (headroom, A/A) |
@@ -204,7 +243,20 @@ python3 -m experiment.run run --n 100       # real runs (Flagsmith assigns each 
   150 runs on these incidents with this model, not "the skill never fails".
 - The skill was written after seeing the 3 dev incidents; that is why the experiment
   uses only the 9 test incidents.
+- **We wrote both the skill and the incidents.** What protects the result: the 9 test
+  incidents were written after the skill and never used to change it; they were
+  frozen before any run; they include types where a segment fix isn't the answer
+  (environment-only, already fixed, two environments, look-alike features), and there
+  the skill did at least as well: tied where both arms were already right, and better
+  on already-fixed incidents (18/18 vs 13/21). The incident format is one short block of Python, so anyone
+  can add their own and rerun.
 - Runs went one at a time because self-hosted Flagsmith allowed one project at a time.
+
+## Next step
+
+Skill v2 (adding `--jq` to fetch only what the agent needs) goes behind the same flag
+and has to beat v1 in its own experiment before it ships. Every version earns its
+rollout.
 
 ## Built for Toggle Wars
 

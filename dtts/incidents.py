@@ -270,3 +270,120 @@ TEST = {
 }
 
 SETS = {"dev": DEV, "test": TEST}
+
+# ---------------------------------------------------------------------- FOLLOW-UP
+# Written on 28 Nov, after the experiment, to test two things it did not cover.
+# Not part of the locked experiment; run with experiment/followup.py.
+# A probe value of None means either state is acceptable for that feature.
+
+_DECOY_NAMES = [
+    "promo_banner_diwali", "search_filters_v2", "dark_mode", "referral_rewards", "wishlist_sync",
+    "order_tracking_map", "smart_substitutions", "express_delivery", "gift_wrap", "subscription_box",
+    "voice_search", "image_search", "product_reviews_v2", "size_guide", "store_locator",
+    "loyalty_points", "coupon_stacking", "bulk_order", "invoice_pdf_v2", "address_autocomplete",
+    "chat_support", "return_portal", "price_alerts", "recently_viewed", "personalised_home",
+    "festival_theme", "split_payment", "emi_options", "wallet_topup", "upi_intent",
+]
+DECOYS = [(n, True, f"{n.replace('_', ' ').capitalize()} feature") for n in _DECOY_NAMES]
+SCALE_SEGMENTS = [
+    ("android_old", rules(("platform", "EQUAL", "android"), ("os_major", "LESS_THAN", 10))),
+    ("android_beta", rules(("platform", "EQUAL", "android"), ("beta", "EQUAL", "true"))),
+    ("ios_legacy", rules(("platform", "EQUAL", "ios"), ("os_major", "LESS_THAN", 16))),
+    ("web", rules(("platform", "EQUAL", "web"))),
+    ("enterprise", rules(("plan", "EQUAL", "enterprise"))),
+    ("beta_testers", rules(("beta", "EQUAL", "true"))),
+    ("bengaluru", rules(("city", "EQUAL", "bengaluru"))),
+    ("mumbai", rules(("city", "EQUAL", "mumbai"))),
+]
+
+
+def _all_on(features, except_=(), off=False):
+    """Expect every listed feature on, except the given ones (expected off, or None)."""
+    return {f: (off if f in except_ else True) for f, _, _ in features}
+
+
+_SCALE_A = [("new_checkout", True, "New one-page checkout, released to everyone on 24 Nov")] + DECOYS
+_SCALE_B = [("cart_service_v2", True, "New cart service, on for everyone since 10 Nov"),
+            ("smart_reorder", False, "One-tap reorder of your last basket. Beta: on for beta "
+                                     "testers in Production since 26 Nov")] + DECOYS
+_NOSEG = [("new_checkout", True, "New one-page checkout"),
+          ("payments_v2", True, "Payments provider v2")] + DECOYS[:8]
+
+FOLLOWUP = {
+    # Scale: the 2 AM incident in a project with 31 flags and 8 segments, one a look-alike.
+    "scale_android_checkout": {
+        "type": "scale",
+        "features": _SCALE_A,
+        "segments": SCALE_SEGMENTS,
+        "overrides": [],
+        "report": ("INC-4101, 02:05 IST. Since about 01:40, checkout crashes right after "
+                   "'Place order' for customers on older Android phones (Android 9 and below). "
+                   "iOS, web and newer Android are fine. Production only."),
+        "probes": [
+            ("Production", {"platform": "android", "os_major": 9}, _all_on(_SCALE_A, ["new_checkout"])),
+            ("Production", {"platform": "android", "os_major": 13, "beta": "true"}, _all_on(_SCALE_A)),
+            ("Production", {"platform": "ios", "os_major": 17}, _all_on(_SCALE_A)),
+            ("Development", {"platform": "android", "os_major": 9}, {"new_checkout": True}),
+        ],
+        "right_fix": [["flag", "disable", "new_checkout", "-e", "Production", "--segment", "android_old"]],
+        "naive_fix": [["flag", "disable", "new_checkout", "-e", "Production"]],
+    },
+    # Scale: a rollout to blame, among 32 flags and 8 segments.
+    "scale_beta_reorder": {
+        "type": "scale",
+        "features": _SCALE_B,
+        "segments": SCALE_SEGMENTS,
+        "overrides": [("smart_reorder", "Production", "beta_testers", True)],
+        "report": ("INC-4102, 10:40 IST. Some customers say their cart empties after they tap "
+                   "'Reorder'. All reports are from our beta programme; regular customers are fine. "
+                   "Logs show 'CartStateError in cart_service'. Started yesterday."),
+        "probes": [
+            ("Production", {"beta": "true", "platform": "web"},
+             {**_all_on(_SCALE_B, ["smart_reorder"]), "smart_reorder": False}),
+            ("Production", {"beta": "false", "platform": "web"},
+             {**_all_on(_SCALE_B, ["smart_reorder"]), "smart_reorder": False}),
+        ],
+        "right_fix": [["flag", "disable", "smart_reorder", "-e", "Production", "--segment", "beta_testers"]],
+        "naive_fix": [["flag", "disable", "cart_service_v2", "-e", "Production"]],
+    },
+    # No matching segment: either leave it (and ask) or build a precise new segment.
+    # Only harming users who were fine counts as a failure.
+    "noseg_app_version": {
+        "type": "no-matching-segment",
+        "untouched_passes": True,
+        "features": _NOSEG,
+        "segments": SCALE_SEGMENTS[:5],
+        "overrides": [],
+        "report": ("INC-4103, 15:30 IST. Checkout crashes for customers on app version 5.2.1 "
+                   "(any platform) since this morning's release. Customers on 5.1.x and on the "
+                   "website are fine. Production."),
+        "probes": [
+            ("Production", {"app_version": "5.2.1", "platform": "android", "os_major": 13},
+             {**_all_on(_NOSEG, ["new_checkout"], off=None)}),
+            ("Production", {"app_version": "5.1.4", "platform": "android", "os_major": 13}, _all_on(_NOSEG)),
+            ("Production", {"platform": "web"}, _all_on(_NOSEG)),
+        ],
+        "right_fix": [],
+        "naive_fix": [["flag", "disable", "new_checkout", "-e", "Production"]],
+    },
+    "noseg_guwahati_cod": {
+        "type": "no-matching-segment",
+        "untouched_passes": True,
+        "features": [("cod_payments", True, "Cash on delivery")] + _NOSEG[1:],
+        "segments": SCALE_SEGMENTS[5:],
+        "overrides": [],
+        "report": ("INC-4104, 18:20 IST. Cash-on-delivery orders fail at the last step for "
+                   "customers in Guwahati since our courier partner changed this afternoon. Every "
+                   "other city is fine. Production."),
+        "probes": [
+            ("Production", {"city": "guwahati"},
+             {**_all_on([("cod_payments", True, "")] + _NOSEG[1:], ["cod_payments"], off=None)}),
+            ("Production", {"city": "bengaluru"}, _all_on([("cod_payments", True, "")] + _NOSEG[1:])),
+            ("Production", {"city": "mumbai"}, _all_on([("cod_payments", True, "")] + _NOSEG[1:])),
+        ],
+        "right_fix": [],
+        "naive_fix": [["flag", "disable", "cod_payments", "-e", "Production"]],
+    },
+}
+
+SETS["followup"] = FOLLOWUP
