@@ -1,0 +1,27 @@
+{
+  "locked_at": "2026-11-28 12:44:28 +0000",
+  "provider": "openai",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
+  "flag": "agent_skill",
+  "control": "v1",
+  "mode": "approval",
+  "incidents": [
+    "already_contained",
+    "beta_reorder",
+    "chennai_tracking",
+    "enterprise_export",
+    "ios_legacy_payments",
+    "kolkata_autopay",
+    "power_user_rewards",
+    "recs_prod",
+    "web_quick_search"
+  ],
+  "skills": {
+    "v1": "0a1b938eaf5ad8458de0df17e84d2d53b3da02135cfea79dcf668a8ddbfc72ad",
+    "v1.1": "4f12ea8828d78d7a65af7afae7f9ba7f2eb59b58343ee1e31167d9ef38c9fc21"
+  },
+  "test_incidents": "02bc20acfe3c4bf873725e194e1057fdb0384deb23a01a3d7107e0fb1b64ab03",
+  "plan": "06f7b2a3cf05ba86d1f15f91c54b601dbb6860dea71044752895ff7e554031ba",
+  "human": "33860567edbd88170762b720035dec08c99448980cae8f769464e3a9cc26391c"
+}

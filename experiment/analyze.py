@@ -7,6 +7,7 @@ Reads experiment/results/runs-*.jsonl (dry runs excluded) and writes:
     experiment/results/summary.md     the tables used in the README
     docs/figures/*.svg                the figures
     docs/index.html                   the live results page (GitHub Pages)
+    docs/runs.json, docs/incidents.json   every run, for the page's run viewer
 
 Flagsmith's experiment page is the official verdict on the goal metric. This script
 recomputes it as a cross-check with the same kind of model (Beta posteriors), and
@@ -222,6 +223,103 @@ def svg_tokens(rows, path):
     open(path, "w").write("\n".join(out))
 
 
+def write_viewer_data(rows, docs):
+    """Every committed run, trimmed for the browser, plus each incident's report."""
+    from dtts.incidents import TEST
+    runs = []
+    for r in rows:
+        runs.append({"id": r.get("identity"), "incident": r["incident"], "type": r["incident_type"],
+                     "arm": r["arm"], "resolved": r["resolved"], "mistakes": r["mistakes"],
+                     "tokens": r["tokens"], "completed": r.get("completed"),
+                     "commands": [c[:300] for c in r.get("commands", [])][:40],
+                     "summary": (r.get("summary") or "")[:900],
+                     "failures": r.get("failures", [])[:10]})
+    with open(os.path.join(docs, "runs.json"), "w") as f:
+        json.dump(runs, f, separators=(",", ":"))
+    with open(os.path.join(docs, "incidents.json"), "w") as f:
+        json.dump({k: {"type": v["type"], "report": v["report"]} for k, v in TEST.items()}, f, indent=1)
+
+
+VIEWER = r"""
+<h2 id="watch">Watch any run</h2>
+<p>Every run in the experiment is here: pick one and play it. You see the incident report the agent got,
+every Flagsmith CLI command it ran, its own summary, and what the checker found in real Flagsmith state.
+Nothing to install, no account.</p>
+<div class="ctl"><label>Incident <select id="f-inc"></select></label>
+<label>Arm <select id="f-arm"><option value="">both</option><option value="control">without the skill</option>
+<option value="skill_v1">with the skill</option></select></label>
+<label>Outcome <select id="f-out"><option value="">any</option><option value="hurt">hurt users</option>
+<option value="ok">resolved</option><option value="no">not resolved</option></select></label>
+<button id="pair">Show a bad run and a good run</button></div>
+<div id="list" class="list"></div>
+<div id="view"></div>
+<script>
+(async () => {
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  let runs = [], inc = {};
+  try { [runs, inc] = await Promise.all([fetch("runs.json").then(r => r.json()), fetch("incidents.json").then(r => r.json())]); }
+  catch (e) { document.getElementById("list").textContent = "Run data could not be loaded."; return; }
+  const fi = document.getElementById("f-inc"), fa = document.getElementById("f-arm"), fo = document.getElementById("f-out");
+  fi.innerHTML = '<option value="">all</option>' + Object.keys(inc).map(k => `<option>${esc(k)}</option>`).join("");
+  const label = a => a === "control" ? "without the skill" : "with the skill";
+  const verdict = r => r.mistakes > 0 ? ["bad", `hurt ${r.mistakes} group(s) of users`] : r.resolved ? ["good", "resolved"] : ["meh", "not resolved"];
+  function list() {
+    const rs = runs.filter(r => (!fi.value || r.incident === fi.value) && (!fa.value || r.arm === fa.value) &&
+      (!fo.value || (fo.value === "hurt" ? r.mistakes > 0 : fo.value === "ok" ? r.resolved : !r.resolved)));
+    document.getElementById("list").innerHTML = `<p class="muted">${rs.length} runs</p>` + rs.slice(0, 200).map(r => {
+      const [c, v] = verdict(r);
+      return `<button class="run" data-id="${esc(r.id)}"><span class="tag ${c}">${esc(v)}</span> ${esc(r.incident)} · ${label(r.arm)} · ${r.commands.length} commands · ${r.tokens.toLocaleString()} tokens</button>`;
+    }).join("");
+  }
+  let timer = null;
+  function show(r) {
+    clearInterval(timer);
+    const [c, v] = verdict(r), i = inc[r.incident] || {};
+    const view = document.getElementById("view");
+    view.innerHTML = `<div class="card"><h3>${esc(r.incident)} · ${label(r.arm)}</h3>
+      <p class="muted">${esc(r.id)} · ${esc(r.type)} · ${r.tokens.toLocaleString()} tokens</p>
+      <div class="rep"><b>Incident report</b><br>${esc(i.report || "")}</div>
+      <pre id="term"></pre><div id="end"></div></div>`;
+    view.scrollIntoView({behavior: "smooth"});
+    const term = document.getElementById("term");
+    let n = 0;
+    const end = () => {
+      clearInterval(timer);
+      document.getElementById("end").innerHTML = `<div class="rep"><b>Agent's summary</b><br>${esc(r.summary)}</div>
+        <p class="tag ${c} big2">Checker, from real Flagsmith state: ${esc(v)}</p>` +
+        (r.failures.length ? "<ul>" + r.failures.map(f => `<li>${esc(f)}</li>`).join("") + "</ul>" :
+         "<p class='muted'>Every probe user is served exactly what they should be.</p>");
+    };
+    if (!r.commands.length) return end();
+    timer = setInterval(() => {
+      term.textContent += "$ " + r.commands[n++] + "\n";
+      term.scrollTop = term.scrollHeight;
+      if (n >= r.commands.length) end();
+    }, 450);
+  }
+  document.getElementById("list").addEventListener("click", e => {
+    const b = e.target.closest(".run"); if (b) show(runs.find(r => r.id === b.dataset.id));
+  });
+  document.getElementById("pair").addEventListener("click", () => {
+    const bad = runs.filter(r => r.arm === "control" && r.mistakes > 0);
+    if (!bad.length) return;
+    const b = bad[Math.floor(Math.random() * bad.length)];
+    fi.value = b.incident; fa.value = ""; fo.value = ""; list(); show(b);
+    const good = runs.find(r => r.incident === b.incident && r.arm !== "control" && r.resolved);
+    if (good) setTimeout(() => {
+      const d = document.createElement("p"); d.innerHTML = `<button class="run" data-id="${esc(good.id)}">Now the same incident with the skill ▸</button>`;
+      document.getElementById("end").after(d);
+    }, 450 * (b.commands.length + 1));
+  });
+  [fi, fa, fo].forEach(el => el.addEventListener("change", list));
+  document.getElementById("view").addEventListener("click", e => {
+    const b = e.target.closest(".run"); if (b) show(runs.find(r => r.id === b.dataset.id));
+  });
+  list();
+})();
+</script>"""
+
+
 def html_page(s, path):
     """One static page for the live link: the headline numbers and both figures."""
     a, g = s["arms"], s["goal"]
@@ -234,11 +332,20 @@ def html_page(s, path):
 <title>Don't Trust the Skill: results</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;color:#1f2328;line-height:1.5}}
 table{{border-collapse:collapse;width:100%;margin:16px 0}}td,th{{border-bottom:1px solid #d0d7de;padding:8px;text-align:left}}
-.big{{font-size:28px;font-weight:600}}svg{{width:100%;height:auto;margin:16px 0}}.muted{{color:#57606a}}</style></head>
+.big{{font-size:28px;font-weight:600}}svg{{width:100%;height:auto;margin:16px 0}}.muted{{color:#57606a}}
+.ctl{{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:12px 0}}select,button{{font:inherit;padding:4px 8px}}
+.list{{max-height:260px;overflow:auto;border:1px solid #d0d7de;border-radius:6px;padding:6px}}
+.run{{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #eaeef2;padding:6px;cursor:pointer}}
+.run:hover{{background:#f6f8fa}}.tag{{display:inline-block;padding:1px 8px;border-radius:10px;font-size:13px}}
+.good{{background:#dafbe1;color:#116329}}.bad{{background:#ffebe9;color:#a40e26}}.meh{{background:#fff8c5;color:#7d4e00}}
+.card{{border:1px solid #d0d7de;border-radius:8px;padding:16px;margin:16px 0}}.rep{{background:#f6f8fa;padding:10px;border-radius:6px;margin:10px 0;white-space:pre-wrap}}
+pre{{background:#0d1117;color:#e6edf3;padding:12px;border-radius:6px;max-height:340px;overflow:auto;white-space:pre-wrap;font-size:13px}}
+.big2{{font-size:17px;padding:6px 12px}}</style></head>
 <body><h1>Don't Trust the Skill</h1>
 <p>We A/B tested an AI incident skill with Flagsmith before letting it near production:
 {c['runs'] + t['runs']} real agent runs on incidents the skill had never seen.</p>
 <p class="big">Decision: {s['decision']}</p>
+<p><a href="#watch">Watch any of the runs yourself ↓</a></p>
 <table><tr><th></th><th>Without the skill</th><th>With the skill</th></tr>
 <tr><td>Incidents resolved</td><td>{c['resolved']}/{c['runs']} ({c['resolved_rate']:.0%})</td><td>{t['resolved']}/{t['runs']} ({t['resolved_rate']:.0%})</td></tr>
 <tr><td>Runs that hurt users who were fine</td><td>{c['runs_with_a_mistake']}</td><td>{t['runs_with_a_mistake']}</td></tr>
@@ -248,6 +355,7 @@ table{{border-collapse:collapse;width:100%;margin:16px 0}}td,th{{border-bottom:1
 {figs}
 <table><tr><th>Incident type</th><th>Without the skill</th><th>With the skill</th></tr>{rows}</table>
 <p class="muted">Every number on this page is generated by <code>experiment/analyze.py</code> from the committed run log.</p>
+{VIEWER}
 </body></html>"""
     open(path, "w").write(page)
 
@@ -265,8 +373,10 @@ def main():
     svg_bars(s, os.path.join(FIGS, "resolved_by_type.svg"))
     svg_tokens(rows, os.path.join(FIGS, "tokens_per_run.svg"))
     html_page(s, os.path.join(ROOT, "docs", "index.html"))
+    write_viewer_data(rows, os.path.join(ROOT, "docs"))
     print(md)
-    print("Wrote experiment/results/summary.json, summary.md, docs/figures/*.svg and docs/index.html")
+    print("Wrote experiment/results/summary.json, summary.md, docs/figures/*.svg, docs/index.html, "
+          "docs/runs.json and docs/incidents.json")
 
 
 if __name__ == "__main__":

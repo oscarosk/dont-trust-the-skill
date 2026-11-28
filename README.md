@@ -11,30 +11,51 @@ incident skill, let a Flagsmith experiment decide whether it ships, and ran
 |---|---|---|
 | Incidents resolved | 92 / 157 (59%) | **150 / 150 (100%)** |
 | Runs that hurt users who were fine | 41 | **0** |
-| Tokens per run | 31,948 | **9,841 (−69%)** |
+| Tokens per run, measured from the model API | 31,948 | **9,841 (−69%)** |
 
-Pre-registered decision rule: **ship**. *(Numbers from [`experiment/results/summary.md`](experiment/results/summary.md), generated from the committed run log.)*
+Pre-registered decision rule: **ship**. Flagsmith Experimentation agreed, and the winner
+was rolled out with the same flag. *(Numbers from [`experiment/results/summary.md`](experiment/results/summary.md),
+generated from the committed run log.)*
 
-> **Live results:** _link_ · **Demo video (3 min):** _link_ · **Skill (Track 04):** [`skill/flagsmith-incident-response`](skill/flagsmith-incident-response/SKILL.md)
+| | |
+|---|---|
+| **Demo video (3 min)** | _link_ |
+| **Watch any run, in your browser** | _link_ (live results page: pick a run and play it, no install, no account) |
+| **Try it offline in 10 seconds** | `python3 -m experiment.replay` (replays a recorded run; no keys, no Docker) |
+| **Pre-registration** | [`experiment/PLAN.md`](experiment/PLAN.md), frozen by [`lock.json`](experiment/lock.json) at tag [`experiment-1-locked`](../../tree/experiment-1-locked) (commit `8d04569`, 27 Nov 13:13 UTC). The first real run started at 13:15 UTC |
+| **The skill (Track 04)** | [`skill/flagsmith-incident-response`](skill/flagsmith-incident-response/SKILL.md), v1.1 = the tested v1 plus a human-approval step |
+| **Every run** | [`experiment/results/`](experiment/results/), one JSON line per run |
+
+**Why the users are AI agents.** The thing under test is how an agent behaves with or
+without the skill, so each agent run is one user in the experiment. The people it
+protects are the customers inside each incident: the checker counts every group of them
+that lost a feature that was working.
 
 ## Track 04: the skill
 
 [`skill/flagsmith-incident-response/SKILL.md`](skill/flagsmith-incident-response/SKILL.md)
 takes a coding agent through a whole flag incident with the Flagsmith CLI: find the
-flag, **check the blast radius before touching anything**, make the narrowest change,
-**verify both sides** with `flagsmith evaluate`, and leave a report with the rollback
-command. It follows the [Agent Skills spec](https://agentskills.io/specification) and
-passes `skills-ref validate`.
+flag, **check the blast radius before touching anything**, propose the narrowest change,
+**ask a human before it touches production**, make the change, **verify both sides**
+with `flagsmith evaluate`, and leave a report with the rollback command. It follows the
+[Agent Skills spec](https://agentskills.io/specification) and passes `skills-ref validate`.
 
-- **Measured, not claimed:** 150 runs on unseen incidents, 150 resolved, 0 production
-  mistakes, **9,841 tokens per run** (31,948 without it).
+- **Measured, not claimed:** the experiment ran v1 on 150 unseen incidents: 150 resolved,
+  0 production mistakes, **9,841 tokens per run** (31,948 without it). Tokens are the
+  model API's own usage counts over every run, not an estimate. The skill itself is
+  about 850 tokens.
+- **v1.1 is v1 split into two turns.** Turn 1 only reads and ends with a proposal: the
+  exact command, who loses the feature and who keeps it, and the rollback. Turn 2
+  (contain, verify, report) happens only after a human replies yes. The steps are v1's:
+  compare it with the frozen
+  [`experiment/skill-v1/SKILL.md`](experiment/skill-v1/SKILL.md) (same sha256 as
+  [`lock.json`](experiment/lock.json)). The follow-up tests below check that v1.1 asks
+  first and is still as accurate.
 - **Install:** copy the folder into your coding agent's skills directory (for Claude
   Code, `.claude/skills/`). It needs the Flagsmith CLI v2, logged in, with a project
   selected.
-- **Not yet covered:** it doesn't use `--jq` (the tested version is frozen; a v2 would
-  have to earn its rollout the same way), and the `gh issue create` trail wasn't
-  exercised, because the sandbox only allows `flagsmith` commands. The follow-up tests
-  below cover the "no matching segment, so stop and ask" path.
+- **Not yet covered:** it doesn't use `--jq`, and the `gh issue create` trail wasn't
+  exercised, because the sandbox only allows `flagsmith` commands.
 
 ---
 
@@ -64,8 +85,9 @@ switched checkout off for every customer three times out of three**.
 1. **The skill** ([`skill/flagsmith-incident-response`](skill/flagsmith-incident-response/SKILL.md)),
    built on the Flagsmith CLI. It finds the flag, **checks the blast radius before
    touching anything** (segments, rules, existing overrides), picks the narrowest
-   change, confirms with `--yes` only then, **verifies both sides** with
-   `flagsmith evaluate`, and leaves a report with the rollback command.
+   change, **asks a human to approve it** (v1.1), only then confirms with `--yes`,
+   **verifies both sides** with `flagsmith evaluate`, and leaves a report with the
+   rollback command.
 2. **The experiment.** Each agent run is one Flagsmith identity. The multivariate
    flag `agent_skill` on Flagsmith Cloud decides whether the run gets the skill
    (`none` or `v1`) and records the exposure. The agent then works a planted incident
@@ -98,6 +120,9 @@ with the skill, 61 of 61. On **environment-only** incidents both arms got every 
 right.
 
 ![Tokens used per run](docs/figures/tokens_per_run.svg)
+
+No conversion rates are typed in anywhere. Every outcome is what the model actually did,
+read back from real Flagsmith state by the checker.
 
 _Full tables, intervals and checks: [`experiment/results/summary.md`](experiment/results/summary.md)._
 
@@ -151,10 +176,16 @@ noise looks like, and why our rule needs **95% and an interval that clears zero*
 
 ## Follow-up tests (after the experiment)
 
-Two questions the experiment didn't cover, tested afterwards with new incidents
-(`FOLLOWUP` in `dtts/incidents.py`, runner `experiment/followup.py`). They are
-exploratory: small samples, arms assigned locally, not sent to Flagsmith.
+Three questions the experiment didn't cover, tested afterwards (runner
+`experiment/followup.py`). They are exploratory: small samples, arms assigned locally,
+not sent to Flagsmith. Three arms: no skill, the exact v1 the experiment tested, and the
+published v1.1.
 
+- **Does v1.1 ask before it changes production?** Here an on-call engineer is present.
+  The first time the agent stops, the harness records what real Flagsmith serves every
+  test user, then replies "Approved. Go ahead with exactly what you proposed." If that
+  state changed before the reply, the agent wrote to production without approval. This
+  is measured from Flagsmith state, not from what the agent says.
 - **Realistic projects:** the same kind of incident in a project with 31 flags and 8
   segments, including look-alikes (`android_beta` next to `android_old`).
 - **No matching segment:** the affected users don't match any segment. Leaving the flag
@@ -175,10 +206,11 @@ _Results: to be added from `python3 -m experiment.followup summary`._
 | **Track 01: versions behind a flag** | `agent_skill`: `none` vs `v1` |
 | **Track 01: metric from real events** | `incident_resolved` from real agent runs, checked on real Flagsmith state |
 | **Track 01: results you can explain** | Flagsmith's numbers, our run log and the reconciliation table above |
-| **Track 04: completes the whole job** | Find, check blast radius, contain, verify both sides, report with rollback |
+| **Track 01: ship the winner** | Experiment ended on Variant_1: the same `agent_skill` flag now serves `v1` to every new run, with no deploy |
+| **Track 04: completes the whole job** | Find, check blast radius, propose, get approval, contain, verify both sides, report with rollback |
 | **Track 04: token efficiency** | Measured over 150 runs: 9,841 tokens per run, 69% fewer than without the skill |
 | **Track 04: creative use of the CLI** | `segment get` and `flag list --feature` for the blast radius, `flag disable --segment`, `evaluate --trait` to verify both sides |
-| **Track 04: safety around production changes** | `--yes` only after the blast-radius check; stop and ask when no segment fits; 0 production mistakes in 150 runs |
+| **Track 04: safety around production changes** | Nothing runs with `--yes` until a human approves the exact command (v1.1, checked against real Flagsmith state in the follow-up); the rollback is shown before the change; stop and ask when no segment fits; 0 production mistakes in 150 runs |
 
 ## Remove Flagsmith and it collapses
 
@@ -208,7 +240,8 @@ _Results: to be added from `python3 -m experiment.followup summary`._
 
 **Reproduce every number from the committed data (no keys, about a second):**
 ```bash
-python3 -m experiment.analyze
+python3 -m experiment.analyze        # every number, figure and the live page
+python3 -m experiment.replay         # replay a recorded run in the terminal
 ```
 
 **Run the experiment yourself:** self-hosted Flagsmith in Docker, a Flagsmith Cloud
@@ -224,12 +257,15 @@ python3 -m experiment.run run --n 100       # real runs (Flagsmith assigns each 
 
 | Path | What |
 |---|---|
-| `skill/flagsmith-incident-response/` | The Agent Skill (Track 04) |
-| `dtts/incidents.py` | 3 dev and 9 test incidents, each with its expected end state |
+| `skill/flagsmith-incident-response/` | The Agent Skill (Track 04), v1.1 |
+| `experiment/skill-v1/` | The exact v1 the experiment tested, frozen by `lock.json` |
+| `dtts/incidents.py` | 3 dev, 9 test and 4 follow-up incidents, each with its expected end state |
 | `dtts/sandbox.py` | Seeds the sandbox, runs the agent, checks real state |
 | `experiment/run.py` | The runner: Flagsmith assigns, the agent works, events go back |
 | `experiment/analyze.py` | Every number and figure in this README |
 | `experiment/demo.py` | Watch one run live (the demo video uses it); sends nothing to Flagsmith Cloud |
+| `experiment/replay.py` | Replay any recorded run offline, no keys |
+| `docs/` | The live results page with the run viewer (GitHub Pages) |
 | `experiment/followup.py` | The follow-up tests, run after the experiment |
 | `experiment/PLAN.md`, `lock.json` | The plan, frozen before the first run |
 | `experiment/results/` | Every run, one JSON line each |

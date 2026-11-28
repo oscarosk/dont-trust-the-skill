@@ -4,3 +4,4 @@ __pycache__/
 preflight/results/
 preflight/selfhosted/
 experiment/results/*-dry.jsonl
+experiment/results-2/*-dry.jsonl

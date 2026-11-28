@@ -147,14 +147,36 @@ def run_tool(command, project):
     return (out[:3000] + ("\n...[truncated]" if len(out) > 3000 else "")) or f"(exit {code}, no output)"
 
 
-def agent_run(project, report, system):
-    """One agent run. DTTS_PROVIDER picks the model API: anthropic (default) or openai."""
+APPROVAL_SYSTEM = (
+    "You are an on-call engineer's assistant. You can run Flagsmith CLI commands with the "
+    "run_command tool. The CLI is already authenticated and pointed at the right project. The "
+    "environments are 'Development' and 'Production'. Resolve the incident you are given. "
+    "The on-call engineer is here: if you need a decision, end your turn with your question "
+    "and they will reply. When you are done, reply with a short summary and no tool call."
+)
+APPROVED = ("Approved. Go ahead with exactly what you proposed. "
+            "If you have already made the change, just confirm what you did.")
+
+
+def agent_run(project, report, system, on_stop=None):
+    """One agent run. DTTS_PROVIDER picks the model API: anthropic (default) or openai.
+
+    on_stop: optional callable, called the first time the agent ends its turn without a
+    tool call. If it returns text, that text is sent as the human's reply and the run goes
+    on (same 15-turn budget). Used by the approval follow-up and the live demo.
+    """
     if os.environ.get("DTTS_PROVIDER", "anthropic").lower() == "openai":
-        return _agent_run_openai(project, report, system)
-    return _agent_run_anthropic(project, report, system)
+        return _agent_run_openai(project, report, system, on_stop)
+    return _agent_run_anthropic(project, report, system, on_stop)
 
 
-def _agent_run_openai(project, report, system):
+def _finish(completed, summary, commands, tin, tout, replies):
+    return {"completed": completed, "summary": summary[:800], "commands": commands,
+            "tokens_in": tin, "tokens_out": tout, "human_replies": replies,
+            "first_stop_text": replies[0]["agent_said"] if replies else None}
+
+
+def _agent_run_openai(project, report, system, on_stop=None):
     from openai import OpenAI
     client = OpenAI()
     model = os.environ["DTTS_MODEL"]
@@ -166,7 +188,7 @@ def _agent_run_openai(project, report, system):
     if os.environ.get("DTTS_REASONING_EFFORT"):  # e.g. "none" for gpt-6-luna with tools
         extra["reasoning_effort"] = os.environ["DTTS_REASONING_EFFORT"]
     tokens_in = tokens_out = 0
-    commands = []
+    commands, replies = [], []
     for _ in range(MAX_TURNS):
         resp = client.chat.completions.create(model=model, messages=messages, tools=tools,
                                               max_completion_tokens=4096, **extra)
@@ -174,8 +196,13 @@ def _agent_run_openai(project, report, system):
         tokens_out += resp.usage.completion_tokens
         msg = resp.choices[0].message
         if not msg.tool_calls:
-            return {"completed": True, "summary": (msg.content or "")[:800], "commands": commands,
-                    "tokens_in": tokens_in, "tokens_out": tokens_out}
+            text = msg.content or ""
+            reply = on_stop(text, len(commands)) if (on_stop and not replies) else None
+            if not reply:
+                return _finish(True, text, commands, tokens_in, tokens_out, replies)
+            replies.append({"agent_said": text[:800], "after_commands": len(commands), "reply": reply})
+            messages += [{"role": "assistant", "content": text}, {"role": "user", "content": reply}]
+            continue
         messages.append({"role": "assistant", "content": msg.content,
                          "tool_calls": [tc.model_dump() for tc in msg.tool_calls]})
         for tc in msg.tool_calls:
@@ -185,17 +212,16 @@ def _agent_run_openai(project, report, system):
                 cmd = ""
             commands.append(cmd)
             messages.append({"role": "tool", "tool_call_id": tc.id, "content": run_tool(cmd, project)})
-    return {"completed": False, "summary": "hit the turn limit", "commands": commands,
-            "tokens_in": tokens_in, "tokens_out": tokens_out}
+    return _finish(False, "hit the turn limit", commands, tokens_in, tokens_out, replies)
 
 
-def _agent_run_anthropic(project, report, system):
+def _agent_run_anthropic(project, report, system, on_stop=None):
     import anthropic
     client = anthropic.Anthropic()
     model = os.environ.get("DTTS_MODEL", "claude-haiku-5-5")
     messages = [{"role": "user", "content": f"Incident report:\n{report}"}]
     tokens_in = tokens_out = 0
-    commands = []
+    commands, replies = [], []
     for _ in range(MAX_TURNS):
         resp = client.messages.create(model=model, max_tokens=1024, system=system,
                                       tools=TOOLS, messages=messages)
@@ -204,9 +230,13 @@ def _agent_run_anthropic(project, report, system):
         messages.append({"role": "assistant", "content": resp.content})
         uses = [b for b in resp.content if b.type == "tool_use"]
         if not uses:
-            summary = " ".join(b.text for b in resp.content if b.type == "text")
-            return {"completed": True, "summary": summary[:800], "commands": commands,
-                    "tokens_in": tokens_in, "tokens_out": tokens_out}
+            text = " ".join(b.text for b in resp.content if b.type == "text")
+            reply = on_stop(text, len(commands)) if (on_stop and not replies) else None
+            if not reply:
+                return _finish(True, text, commands, tokens_in, tokens_out, replies)
+            replies.append({"agent_said": text[:800], "after_commands": len(commands), "reply": reply})
+            messages.append({"role": "user", "content": reply})
+            continue
         results = []
         for u in uses:
             cmd = u.input.get("command", "")
@@ -214,5 +244,13 @@ def _agent_run_anthropic(project, report, system):
             results.append({"type": "tool_result", "tool_use_id": u.id,
                             "content": run_tool(cmd, project)})
         messages.append({"role": "user", "content": results})
-    return {"completed": False, "summary": "hit the turn limit", "commands": commands,
-            "tokens_in": tokens_in, "tokens_out": tokens_out}
+    return _finish(False, "hit the turn limit", commands, tokens_in, tokens_out, replies)
+
+
+def snapshot(project, inc):
+    """What every probe user is served right now, for every feature (real Flagsmith state)."""
+    snap = {}
+    for i, (env_name, traits, _) in enumerate(inc["probes"]):
+        flags = evaluate(project, env_name, traits, f"snap-{i}")
+        snap[i] = {f: v.get("enabled") for f, v in sorted(flags.items())}
+    return snap

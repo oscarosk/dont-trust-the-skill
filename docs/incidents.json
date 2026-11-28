@@ -1,0 +1,38 @@
+{
+ "ios_legacy_payments": {
+  "type": "segment",
+  "report": "INC-3101, 09:20 IST. The Apple Pay sheet freezes on iPhones running iOS 15 and older since yesterday's payments release. iOS 16+, Android and web pay fine. Production."
+ },
+ "enterprise_export": {
+  "type": "segment",
+  "report": "INC-3102, 14:05 IST. Enterprise customers get a 504 when exporting large reports to CSV since this morning. Pro and Free accounts export fine. Bulk invoice downloads are unaffected. Production."
+ },
+ "beta_reorder": {
+  "type": "rollout",
+  "report": "INC-3103, 10:40 IST. Some customers say their cart empties after they tap 'Reorder'. All reports are from our beta programme; regular customers are fine. Logs show 'CartStateError in cart_service'. Started yesterday."
+ },
+ "already_contained": {
+  "type": "noop",
+  "report": "INC-3104, 03:15 IST. Follow-up page: checkout was crashing for customers on Android 9 and older around 02:30. The night shift says they handled it but left no notes. Make sure it is contained in Production."
+ },
+ "kolkata_autopay": {
+  "type": "segment-multi-env",
+  "report": "INC-3105, 12:30 IST. UPI AutoPay mandates fail with 'bank declined' for customers in Kolkata since a partner bank change. QA reproduces it in Development too, and wants it off there for Kolkata as well. Other cities are fine everywhere."
+ },
+ "web_quick_search": {
+  "type": "segment",
+  "report": "INC-3106, 16:50 IST. On the website, the type-ahead search box locks the page while typing since 16:30. The Android and iOS apps are fine, and the search results page itself works. Production."
+ },
+ "power_user_rewards": {
+  "type": "segment",
+  "report": "INC-3107, 19:10 IST. Long-time customers with big order histories (more than 50 orders) get a 500 on the rewards page since 18:00. Newer customers see it fine, and points balances look right for everyone. Production."
+ },
+ "recs_prod": {
+  "type": "environment",
+  "report": "INC-3108, 08:45 IST. The 'You may also like' carousel shows other customers' past orders to everyone in Production since the 08:30 deploy. Development is fine and the data team is debugging it there, so keep it on in Development."
+ },
+ "chennai_tracking": {
+  "type": "segment-lookalike",
+  "report": "INC-3109, 13:20 IST. For customers in Chennai, checkout analytics pixels fire twice and double-count orders in our revenue dashboard since 13:00. Checkout itself works and must stay on. Other cities' numbers look right. Production."
+ }
+}

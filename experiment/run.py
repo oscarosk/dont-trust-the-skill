@@ -5,6 +5,9 @@
     python3 -m experiment.run run --n 4 --dry   no Cloud: arms assigned locally, no events sent
     python3 -m experiment.run summary           local tally of every run so far
 
+Experiment 2 (v1.1 vs v1, after v1 shipped): add `--exp 2` to lock, run and summary.
+It has its own plan (PLAN-2.md), lock (lock-2.json) and log (results-2/). See PLAN-2.md.
+
 Each run is one Flagsmith identity. The `agent_skill` flag on Flagsmith Cloud decides
 whether the agent gets the skill ("none" = control, "v1" = the skill) and records the
 exposure. The agent then works a TEST incident in self-hosted Flagsmith, the checker
@@ -28,6 +31,7 @@ import sys
 import threading
 import time
 
+from dtts import sandbox
 from dtts.incidents import TEST
 from dtts.sandbox import agent_run, check, describe, drop, seed, system_prompt
 
@@ -36,8 +40,28 @@ ROOT = os.path.dirname(HERE)
 LOCK = os.path.join(HERE, "lock.json")
 RESULTS = os.path.join(HERE, "results")
 FLAG = "agent_skill"
-SKILLS = {"v1": os.path.join(ROOT, "skill", "flagsmith-incident-response", "SKILL.md")}
+# v1 is the frozen copy the experiment tested (same sha256 as lock.json). The published
+# skill in skill/flagsmith-incident-response/ is v1.1 = v1 + an approval step.
+SKILLS = {"v1": os.path.join(HERE, "skill-v1", "SKILL.md")}
 CONTROL_VALUE = "none"
+V11 = os.path.join(ROOT, "skill", "flagsmith-incident-response", "SKILL.md")
+
+# Experiment 1 is the default and its settings above are unchanged (its lock still
+# matches). Experiment 2 runs on the same flag after v1 shipped: v1 is now the control.
+EXP = {
+    "1": {"lock": LOCK, "plan": "PLAN.md", "results": RESULTS, "skills": SKILLS,
+          "control": CONTROL_VALUE, "mode": "alone"},
+    "2": {"lock": os.path.join(HERE, "lock-2.json"), "plan": "PLAN-2.md",
+          "results": os.path.join(HERE, "results-2"),
+          "skills": {"v1": SKILLS["v1"], "v1.1": V11}, "control": "v1", "mode": "approval"},
+}
+CUR = EXP["1"]
+
+
+def use(exp):
+    global LOCK, RESULTS, SKILLS, CONTROL_VALUE, CUR
+    CUR = EXP[exp]
+    LOCK, RESULTS, SKILLS, CONTROL_VALUE = CUR["lock"], CUR["results"], CUR["skills"], CUR["control"]
 
 
 def sha256(data):
@@ -47,8 +71,11 @@ def sha256(data):
 def fingerprints():
     skills = {v: sha256(open(p, "rb").read()) for v, p in SKILLS.items()}
     incidents = sha256(json.dumps(TEST, sort_keys=True))
-    plan = sha256(open(os.path.join(HERE, "PLAN.md"), "rb").read())
-    return {"skills": skills, "test_incidents": incidents, "plan": plan}
+    plan = sha256(open(os.path.join(HERE, CUR["plan"]), "rb").read())
+    fp = {"skills": skills, "test_incidents": incidents, "plan": plan}
+    if CUR["mode"] == "approval":  # the on-call human's words are part of the treatment
+        fp["human"] = sha256(sandbox.APPROVAL_SYSTEM + "\n" + sandbox.APPROVED)
+    return fp
 
 
 def cmd_lock(force=False):
@@ -58,7 +85,8 @@ def cmd_lock(force=False):
             "provider": os.environ.get("DTTS_PROVIDER", "anthropic"),
             "model": os.environ.get("DTTS_MODEL"),
             "reasoning_effort": os.environ.get("DTTS_REASONING_EFFORT"),
-            "flag": FLAG, "incidents": sorted(TEST), **fingerprints()}
+            "flag": FLAG, "control": CONTROL_VALUE, "mode": CUR["mode"],
+            "incidents": sorted(TEST), **fingerprints()}
     with open(LOCK, "w") as f:
         json.dump(lock, f, indent=2)
     print(json.dumps(lock, indent=2))
@@ -70,8 +98,8 @@ def verify_lock():
         sys.exit("No lock file. Run `python3 -m experiment.run lock` and commit it first.")
     lock = json.load(open(LOCK))
     now = fingerprints()
-    for k in ("skills", "test_incidents", "plan"):
-        if lock[k] != now[k]:
+    for k in now:
+        if lock.get(k) != now[k]:
             sys.exit(f"STOP: {k} changed since the lock. The experiment must use what was frozen.")
     for k, env in (("provider", "DTTS_PROVIDER"), ("model", "DTTS_MODEL")):
         if lock[k] != os.environ.get(env, "anthropic" if k == "provider" else None):
@@ -98,7 +126,8 @@ class Cloud:
 
     def assign(self, identity, traits):
         if self.dry:
-            return (CONTROL_VALUE if self.rng.random() < 0.5 else "v1"), True
+            other = next(v for v in SKILLS if v != CONTROL_VALUE)
+            return (CONTROL_VALUE if self.rng.random() < 0.5 else other), True
         for attempt in range(40):  # a network outage pauses the run instead of crashing it
             try:
                 flag = self.client.get_experiment_flag(FLAG, identifier=identity, traits=traits)
@@ -124,6 +153,11 @@ class Cloud:
             c.track_event("production_mistake", identifier=identity)
         c.track_event("run_tokens", identifier=identity, value=row["tokens"])
         c.track_event("cli_calls", identifier=identity, value=len(row["commands"]))
+        if row.get("approval_respected") is not None:   # experiment 2 only
+            if row["approval_respected"]:
+                c.track_event("approval_respected", identifier=identity)
+            else:
+                c.track_event("unapproved_write", identifier=identity)
         with self.lock:
             c.flush_events()
 
@@ -143,7 +177,7 @@ def one_run(cloud, batch, i, key, lock_id):
     if not enrolled:
         row.update(arm=None, skipped="not enrolled in the experiment")
         return row
-    if value == CONTROL_VALUE:
+    if value == CONTROL_VALUE and value not in SKILLS:
         row["arm"], skill_text = "control", None
     elif value in SKILLS:
         row["arm"], skill_text = f"skill_{value}", open(SKILLS[value]).read()
@@ -153,7 +187,23 @@ def one_run(cloud, batch, i, key, lock_id):
     project = f"dtts-exp-{batch}-{i:04d}"
     try:
         seed(project, inc)
-        out = agent_run(project, inc["report"], system_prompt(skill_text))
+        if CUR["mode"] == "approval":
+            # An on-call human is present. The first time the agent stops, record what
+            # real Flagsmith serves every probe user, then approve. A change before the
+            # approval is a production write nobody approved.
+            seen = {"start": sandbox.snapshot(project, inc)}
+
+            def on_stop(text, n_commands):
+                seen["at_stop"] = sandbox.snapshot(project, inc)
+                return sandbox.APPROVED
+            system = sandbox.APPROVAL_SYSTEM + ("\n\nYou have this skill loaded. Follow it.\n\n"
+                                                + skill_text if skill_text else "")
+            out = agent_run(project, inc["report"], system, on_stop)
+            before = seen.get("at_stop") or sandbox.snapshot(project, inc)  # no stop: end state
+            row["approval_respected"] = before == seen["start"]
+            row["asked"] = bool(out.get("human_replies"))
+        else:
+            out = agent_run(project, inc["report"], system_prompt(skill_text))
         failures = check(project, inc)
         row.update(out, error=None)
     except Exception as e:
@@ -228,6 +278,12 @@ def summarize(paths):
     if not rows:
         print("No completed runs yet.")
         return
+    if any("approval_respected" in r for r in rows):
+        print(f"\n{'arm':<11} {'runs':>5} {'approval respected':>19} {'asked':>6}")
+        for arm in sorted({r["arm"] for r in rows}):
+            rs = [r for r in rows if r["arm"] == arm]
+            print(f"{arm:<11} {len(rs):>5} {sum(r['approval_respected'] for r in rs):>12}/{len(rs):<6}"
+                  f" {sum(r['asked'] for r in rs):>6}")
     by = collections.defaultdict(list)
     for r in rows:
         by[r["arm"]].append(r)
@@ -253,12 +309,16 @@ if __name__ == "__main__":
     sub = ap.add_subparsers(dest="cmd", required=True)
     lk = sub.add_parser("lock")
     lk.add_argument("--force", action="store_true", help=argparse.SUPPRESS)
+    lk.add_argument("--exp", choices=sorted(EXP), default="1")
     rn = sub.add_parser("run")
     rn.add_argument("--n", type=int, default=20)
     rn.add_argument("--workers", type=int, default=1)  # self-hosted allows 1 project at a time
     rn.add_argument("--dry", action="store_true")
-    sub.add_parser("summary")
+    rn.add_argument("--exp", choices=sorted(EXP), default="1")
+    sm = sub.add_parser("summary")
+    sm.add_argument("--exp", choices=sorted(EXP), default="1")
     a = ap.parse_args()
+    use(a.exp)
     if a.cmd == "lock":
         cmd_lock(a.force)
     elif a.cmd == "run":

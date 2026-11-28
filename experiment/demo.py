@@ -1,7 +1,11 @@
 """Watch one run live, for the demo video. Sends nothing to Flagsmith Cloud.
 
     python3 -m experiment.demo android_checkout --arm control
-    python3 -m experiment.demo android_checkout --arm skill
+    python3 -m experiment.demo android_checkout --arm skill            # skill v1.1, you approve
+    python3 -m experiment.demo android_checkout --arm skill --skill v1 --alone   # as in the experiment
+
+By default an on-call human (you) is present: when the agent stops to ask, you type
+yes or no. --alone runs the experiment's setting instead ("nobody to ask").
 
 Seeds a fresh self-hosted project for the incident, runs the agent with or without
 the skill, prints every Flagsmith CLI command as the agent runs it, then shows the
@@ -13,11 +17,12 @@ import os
 import time
 
 from dtts import sandbox
-from dtts.incidents import DEV, TEST
+from dtts.incidents import DEV, FOLLOWUP, TEST
 
-ALL = {**DEV, **TEST}
-SKILL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                     "skill", "flagsmith-incident-response", "SKILL.md")
+ALL = {**DEV, **TEST, **FOLLOWUP}
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SKILLS = {"v1": os.path.join(ROOT, "experiment", "skill-v1", "SKILL.md"),
+          "v1.1": os.path.join(ROOT, "skill", "flagsmith-incident-response", "SKILL.md")}
 BOLD, DIM, RED, GREEN, OFF = "\033[1m", "\033[2m", "\033[31m", "\033[32m", "\033[0m"
 
 
@@ -25,9 +30,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("incident", choices=sorted(ALL))
     ap.add_argument("--arm", choices=["control", "skill"], required=True)
+    ap.add_argument("--skill", choices=sorted(SKILLS), default="v1.1")
+    ap.add_argument("--alone", action="store_true", help="nobody to ask, as in the experiment")
     a = ap.parse_args()
     inc = ALL[a.incident]
-    skill = open(SKILL).read() if a.arm == "skill" else None
+    skill = open(SKILLS[a.skill]).read() if a.arm == "skill" else None
+    base = sandbox.BASELINE_SYSTEM if a.alone else sandbox.APPROVAL_SYSTEM
+    system = base if not skill else base + "\n\nYou have this skill loaded. Follow it.\n\n" + skill
+
+    def ask_human(text, n_commands):
+        print(f"\n{BOLD}Agent asks:{OFF} {text.strip()[:900]}\n")
+        answer = input(f"{BOLD}Approve? [yes/no]: {OFF}").strip().lower()
+        print()
+        return sandbox.APPROVED if answer in ("y", "yes") else \
+            "No. Do not change anything in Flagsmith. Report what you would do instead."
 
     real_run_tool = sandbox.run_tool
     step = {"n": 0}
@@ -44,11 +60,12 @@ def main():
     sandbox.run_tool = live_run_tool  # the agent loop looks it up at call time
 
     print(f"\n{BOLD}Incident:{OFF} {inc['report']}\n")
-    print(f"{BOLD}Agent:{OFF} {'WITH the skill' if skill else 'WITHOUT the skill'}\n")
+    print(f"{BOLD}Agent:{OFF} {f'WITH skill {a.skill}' if skill else 'WITHOUT the skill'}"
+          f"{'  (nobody to ask)' if a.alone else '  (on-call human present)'}\n")
     project = f"dtts-demo-{a.incident}-{int(time.time())}"
     try:
         sandbox.seed(project, inc)
-        out = sandbox.agent_run(project, inc["report"], sandbox.system_prompt(skill))
+        out = sandbox.agent_run(project, inc["report"], system, None if a.alone else ask_human)
         failures = sandbox.check(project, inc)
     finally:
         sandbox.drop(project)

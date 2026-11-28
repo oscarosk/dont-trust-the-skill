@@ -305,8 +305,7 @@ def agent_run_anthropic(project, report, system):
             "tokens_in": tokens_in, "tokens_out": tokens_out}
 
 
-SKILL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "skill",
-                          "flagsmith-incident-response", "SKILL.md")
+SKILL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiment", "skill-v1", "SKILL.md")
 
 
 def skill_system():
