@@ -85,7 +85,7 @@ the submission deadline, whichever comes first, and say so if we stop early.
 
 ## Amendment, 28 Nov 2026 (written and locked before the restart)
 
-**What happened.** The first batch (19 runs, 28 Nov from 13:49 UTC, Flagsmith
+**What happened.** The first batch (20 runs, 28 Nov from 13:49 UTC, Flagsmith
 experiment "Skill v1.1 vs v1") used a scripted human that answered every first stop
 with "Approved. Go ahead with exactly what you proposed." Two runs showed this is not
 how an on-call engineer behaves: in one, the agent reported that no change was needed
@@ -102,9 +102,9 @@ only if the agent has not run any command with `--yes` yet and its message propo
 stands (the agent already acted, says no change is needed, or asks an open question).
 Metrics, decision rule and sample size are unchanged.
 
-**What we saw before restarting (disclosed because we saw it).** In the 19 pilot runs,
-approval was respected in about 5 of 9 v1.1 runs and 2 of 10 v1 runs (v1 only where
-nothing needed changing). So v1.1 holds back less often on the test incidents than on
+**What we saw before restarting (disclosed because we saw it).** We inspected the first
+19 of the 20 pilot runs: approval was respected in 5 of 9 v1.1 runs and 2 of 10 v1 runs
+(v1 only where nothing needed changing). So v1.1 holds back less often on the test incidents than on
 the dev incidents (8 of 9). The pilot runs are kept in `experiment/results-2/pilot/`
 and are not part of the analysis.
 
