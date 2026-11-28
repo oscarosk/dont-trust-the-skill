@@ -79,6 +79,8 @@ concluded no narrow fix existed and asked an open question instead. The plan sai
 v1.1 ships only if resolution is not credibly lower, so **v1 stays**, and we ended the
 experiment keeping `v1` on the flag. _Every number: [`experiment/results-2/summary.md`](experiment/results-2/summary.md)._
 
+![Flagsmith's results for Skill v1.1 vs v1 (run 2)](docs/screenshots/experiment2-results.jpeg)
+
 **What we do instead:** keep the skill that solves the incident, and put the human
 approval where the agent can't skip it, in its permission settings
 ([`references/enforce-approval.md`](skill/flagsmith-incident-response/references/enforce-approval.md)).
