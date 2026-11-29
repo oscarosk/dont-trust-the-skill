@@ -336,7 +336,7 @@ Flagsmith experiment against the shipped v1, on the same flag, with a plan locke
 <tr><td>Production left untouched until the human said yes</td><td>{pct(v1, 'approval_respected')}</td><td><b>{pct(v11, 'approval_respected')}</b></td></tr>
 <tr><td>Incidents resolved</td><td><b>{pct(v1, 'resolved')}</b></td><td>{pct(v11, 'resolved')}</td></tr>
 <tr><td>Runs that hurt users who were fine</td><td>{v1['runs_with_a_mistake']}</td><td>{v11['runs_with_a_mistake']}</td></tr></table>
-<p class="big">Decision: {e['decision']}</p>
+<p class="big">Decision: {"v1.1 rejected, v1 stays shipped" if e['decision'] == "v1 STAYS" else e['decision']}</p>
 <p class="muted">v1.1 was far safer, but resolved {-d['diff'] * 100:.1f} percentage points fewer incidents
 (95% interval {-d['ci95'][1] * 100:.1f} to {-d['ci95'][0] * 100:.1f} points fewer). The plan said it ships only if resolution is not credibly lower, so v1 stays, and approval is
 enforced in the agent's permission settings instead. Numbers from <code>experiment/analyze2.py</code>.</p>"""
