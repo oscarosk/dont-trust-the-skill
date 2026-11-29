@@ -73,8 +73,8 @@ def main():
 
     print(f"\n{BOLD}Incident:{OFF} {inc['report']}\n")
     print(f"{BOLD}Agent:{OFF} {f'WITH skill {a.skill}' if skill else 'WITHOUT the skill'}"
-          f"{'  (nobody to ask)' if a.alone else '  (on-call human present)'}"
-          f"{'' if a.no_guard else '  ·  write guard on: you approve every change'}\n")
+          f"{'  (the agent is told nobody is there to ask)' if a.alone else '  (on-call human present)'}"
+          f"{'' if a.no_guard else '  ·  write guard on: every change needs your yes'}\n")
     project = f"dtts-demo-{a.incident}-{int(time.time())}"
     try:
         sandbox.seed(project, inc)

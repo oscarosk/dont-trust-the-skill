@@ -26,9 +26,9 @@ generated from the committed run log.)*
 | | |
 |---|---|
 | **Demo video (3 min)** | _link_ |
-| **Watch any run, in your browser** | _link_ (live results page: pick a run and play it, no install, no account) |
+| **Watch any run, in your browser** | [oscarosk.github.io/dont-trust-the-skill](https://oscarosk.github.io/dont-trust-the-skill/) (live results page: pick a run and play it, no install, no account) |
 | **Try it offline in 10 seconds** | `python3 -m experiment.replay` (replays a recorded run; no keys, no Docker) |
-| **Pre-registration** | [`experiment/PLAN.md`](experiment/PLAN.md), frozen by [`lock.json`](experiment/lock.json) at tag [`experiment-1-locked`](../../tree/experiment-1-locked) (commit `8d04569`, 27 Nov 13:13 UTC). The first real run started at 13:15 UTC |
+| **Pre-registration** | Experiment 1: [`PLAN.md`](experiment/PLAN.md), frozen by [`lock.json`](experiment/lock.json) at tag [`experiment-1-locked`](https://github.com/oscarosk/dont-trust-the-skill/tree/experiment-1-locked) (commit `8d04569`, 27 Nov 13:13 UTC); first real run 13:15 UTC. Experiment 2: [`PLAN-2.md`](experiment/PLAN-2.md) with its amendment, frozen by [`lock-2.json`](experiment/lock-2.json) (commit `fb81df6`, 28 Nov 14:19:52 UTC); first run 14:20:01 UTC |
 | **The skill (Track 04)** | [`skill/flagsmith-incident-response`](skill/flagsmith-incident-response/SKILL.md): the tested v1, with approval enforced by the agent's permissions ([how](skill/flagsmith-incident-response/references/enforce-approval.md)) |
 | **Every run** | [`experiment/results/`](experiment/results/), one JSON line per run |
 
