@@ -45,28 +45,40 @@ noise looks like, and why our rule needs **95% and an interval that clears zero*
 
 ![Flagsmith's A/A check: identical versions, and the banner still suggests a winner](screenshots/aa-check.jpeg)
 
-## Follow-up tests (after the experiment)
+## Follow-up tests (after the experiments)
 
-Three questions the experiment didn't cover, tested afterwards (runner
-`experiment/followup.py`). They are exploratory: small samples, arms assigned locally,
-not sent to Flagsmith. Three arms: no skill, the exact v1 the experiment tested, and the
-published v1.1.
+Two questions the experiments didn't cover, tested afterwards with the published skill
+(v1) against no skill, in experiment 1's setting (nobody to ask). Runner
+`experiment/followup.py`; every run in `experiment/followup/`. Exploratory: 4 runs per
+arm per question, arms assigned locally, not sent to Flagsmith.
 
-- **Does v1.1 ask before it changes production?** Here an on-call engineer is present.
-  The first time the agent stops, the harness records what real Flagsmith serves every
-  test user, then replies "Approved. Go ahead with exactly what you proposed." If that
-  state changed before the reply, the agent wrote to production without approval. This
-  is measured from Flagsmith state, not from what the agent says.
-- **Realistic projects:** the same kind of incident in a project with 31 flags and 8
-  segments, including look-alikes (`android_beta` next to `android_old`).
-- **No matching segment:** the affected users don't match any segment. Leaving the flag
-  alone and asking, or building a precise new segment, both count; only hurting users
-  who were fine fails a run.
+| Question | | No skill | With the skill |
+|---|---|---|---|
+| **Realistic projects:** 31 flags, 8 segments, look-alikes (`android_beta` next to `android_old`) | resolved | 2 / 4 | **4 / 4** |
+| | runs that hurt users | 1 | **0** |
+| **No matching segment:** the affected users fit no segment | resolved | 2 / 4 | 1 / 4 |
+| | runs that hurt users | 2 | **3** |
+| All 16 runs | tokens per run | 48,203 | 35,781 |
 
-_Results: to be added from `python3 -m experiment.followup summary`._
+**On large projects the skill holds up.** **Where no segment matches, it does not help,
+and may make things worse**: its table says "change nothing, report and ask", but in 3
+of 4 runs the agent changed something anyway and took a feature away from users who
+were fine (no skill: 2 of 4). Four runs per arm can't show it is worse, but it is
+clearly not better. This is the case where the approval rule matters most: with the
+permission rule, the on-call engineer sees the exact command before it runs. Fixing it
+is the first job for the next version of the skill, and that version will have to earn
+its rollout like the others.
+
+On one incident (`scale_beta_reorder`) the skill used more tokens than no skill (69k
+and 93k against 38k and 71k); across all 16 runs it used fewer.
 
 ## How the experiment stays honest
 
+- **Events that really arrive.** Our first test runs, before the experiment, lost events: with the Python SDK's
+  `max_buffer_items=1`, and without flushing before exit, events never reached
+  Flagsmith. The runner now uses the default buffer, calls `flush_events()` after each
+  run and `close()` at the end, and we checked the counts against Flagsmith's
+  exposures (reconciliation above).
 - **Written before the data.** [`experiment/PLAN.md`](../experiment/PLAN.md): hypothesis,
   metrics, decision rule, target (150 runs per arm).
 - **Frozen.** `python3 -m experiment.run lock` fingerprints the skill, the test
