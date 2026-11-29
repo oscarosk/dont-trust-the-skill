@@ -353,18 +353,32 @@ def html_page(s, path):
     page = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Don't Trust the Skill: results</title>
-<style>body{{font-family:system-ui,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;color:#1f2328;line-height:1.5}}
-table{{border-collapse:collapse;width:100%;margin:16px 0}}td,th{{border-bottom:1px solid #d0d7de;padding:8px;text-align:left}}
-.big{{font-size:28px;font-weight:600}}svg{{width:100%;height:auto;margin:16px 0}}.muted{{color:#57606a}}
-.ctl{{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:12px 0}}select,button{{font:inherit;padding:4px 8px}}
-.list{{max-height:260px;overflow:auto;border:1px solid #d0d7de;border-radius:6px;padding:6px}}
-.run{{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #eaeef2;padding:6px;cursor:pointer}}
-.run:hover{{background:#f6f8fa}}.tag{{display:inline-block;padding:1px 8px;border-radius:10px;font-size:13px}}
-.good{{background:#dafbe1;color:#116329}}.bad{{background:#ffebe9;color:#a40e26}}.meh{{background:#fff8c5;color:#7d4e00}}
-.card{{border:1px solid #d0d7de;border-radius:8px;padding:16px;margin:16px 0}}.rep{{background:#f6f8fa;padding:10px;border-radius:6px;margin:10px 0;white-space:pre-wrap}}
-pre{{background:#0d1117;color:#e6edf3;padding:12px;border-radius:6px;max-height:340px;overflow:auto;white-space:pre-wrap;font-size:13px}}
+<style>
+:root{{--bg:#0b0d12;--panel:#141821;--line:#262c38;--text:#e8eaf0;--muted:#9aa3b2;--on:#3ddc84;--off:#ff5c6c;--warn:#ffc857}}
+*{{box-sizing:border-box}}body{{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);max-width:880px;margin:0 auto;padding:32px 20px 60px;line-height:1.55}}
+a{{color:var(--on)}}h1{{font-size:44px;line-height:1.1;margin:18px 0 8px;letter-spacing:-0.02em}}h2{{font-size:26px;margin:48px 0 10px;letter-spacing:-0.01em}}
+.top{{display:flex;justify-content:space-between;align-items:center;font-size:14px}}
+.switch{{display:inline-flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.08em;font-size:13px;text-transform:uppercase;color:var(--muted)}}
+.track{{width:46px;height:26px;border-radius:13px;background:var(--on);position:relative;box-shadow:0 0 16px rgba(61,220,132,.45)}}
+.track::after{{content:"";position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff}}
+.track.offt{{background:#3a4150;box-shadow:none}}.track.offt::after{{left:3px;right:auto}}
+table{{border-collapse:collapse;width:100%;margin:16px 0;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}}
+td,th{{border-bottom:1px solid var(--line);padding:10px 12px;text-align:left}}th{{color:var(--muted);font-weight:600;font-size:14px}}tr:last-child td{{border-bottom:0}}
+b{{color:var(--on)}}
+.big{{display:inline-block;font-size:24px;font-weight:800;padding:8px 18px;border-radius:999px;border:2px solid var(--on);color:var(--on);margin:10px 0;box-shadow:0 0 22px rgba(61,220,132,.25)}}
+svg{{width:100%;height:auto;margin:16px 0;background:#fff;border-radius:12px;padding:8px}}.muted{{color:var(--muted)}}code{{background:var(--panel);padding:1px 6px;border-radius:5px}}
+.ctl{{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:12px 0}}
+select,button{{font:inherit;padding:6px 10px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px}}
+#pair{{background:var(--on);color:#06210f;border:0;font-weight:700;cursor:pointer}}
+.list{{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--panel)}}
+.run{{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px;cursor:pointer;color:var(--text)}}
+.run:hover{{background:#1c2230}}.tag{{display:inline-block;padding:1px 9px;border-radius:10px;font-size:13px;font-weight:600}}
+.good{{background:rgba(61,220,132,.15);color:var(--on)}}.bad{{background:rgba(255,92,108,.15);color:var(--off)}}.meh{{background:rgba(255,200,87,.15);color:var(--warn)}}
+.card{{border:1px solid var(--line);border-radius:12px;padding:18px;margin:16px 0;background:var(--panel)}}.rep{{background:#0f131b;padding:12px;border-radius:8px;margin:10px 0;white-space:pre-wrap;border:1px solid var(--line)}}
+pre{{background:#05070b;color:#d7ffe6;padding:14px;border-radius:8px;max-height:360px;overflow:auto;white-space:pre-wrap;font-size:13px;border:1px solid var(--line)}}
 .big2{{font-size:17px;padding:6px 12px}}</style></head>
-<body><p class="muted"><a href="https://github.com/oscarosk/dont-trust-the-skill">Repository, README and skill on GitHub</a></p>
+<body><div class="top"><span class="switch"><span class="track"></span>Toggle Wars · Tracks 01 + 04</span>
+<a href="https://github.com/oscarosk/dont-trust-the-skill">Repository, README and skill on GitHub →</a></div>
 <h1>Don't Trust the Skill</h1>
 <p>We A/B tested an AI incident skill with Flagsmith before letting it near production:
 {c['runs'] + t['runs']} real agent runs on incidents the skill had never seen.</p>
