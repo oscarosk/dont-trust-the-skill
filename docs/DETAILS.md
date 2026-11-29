@@ -72,6 +72,22 @@ its rollout like the others.
 On one incident (`scale_beta_reorder`) the skill used more tokens than no skill (69k
 and 93k against 38k and 71k); across all 16 runs it used fewer.
 
+### Other models (follow-up, after the experiments)
+
+The 9 test incidents again, skill (v1) against no skill, nobody to ask, 2 runs per
+incident per arm. Arms assigned locally; not sent to Flagsmith. The Claude path of the
+harness was checked with 2 runs first (kept in `experiment/tuning/`).
+
+| Model | No skill: resolved | Skill: resolved | No skill: tokens/run | Skill: tokens/run |
+|---|---|---|---|---|
+| `claude-haiku-5-5` | 11 / 18 | 15 / 18 | 54,468 | 17,589 |
+| `gpt-4.1` | 4 / 18 | 15 / 18 | 20,434 | 8,733 |
+
+Runs that hurt users: Claude 1 without the skill, 0 with it; `gpt-4.1` 0 and 0. With
+the skill, both models failed `kolkata_autopay` in both runs: the fix is needed in
+Production and Development, and neither model got both right. Without the skill, Claude
+solved it 2 of 2 and `gpt-4.1` 1 of 2.
+
 ## How the experiment stays honest
 
 - **Events that really arrive.** Our first test runs, before the experiment, lost events: with the Python SDK's
@@ -118,8 +134,10 @@ and 93k against 38k and 71k); across all 16 runs it used fewer.
 
 - **Simulated traffic:** each identity is an agent run, not a person (allowed by the
   rules, and the point of the experiment).
-- **One model** (`gpt-6-luna`, reasoning off) and **9 incidents**. "100%" means all
-  150 runs on these incidents with this model, not "the skill never fails".
+- **The experiments used one model** (`gpt-6-luna`, reasoning off) and **9 incidents**.
+  "100%" means all 150 runs on these incidents with this model, not "the skill never
+  fails". Follow-ups on `claude-haiku-5-5` and `gpt-4.1` (36 runs each) show the skill
+  helps both (83% resolved vs 61% and 22% without), but not to 100%.
 - The skill was written after seeing the 3 dev incidents; that is why the experiment
   uses only the 9 test incidents.
 - **We wrote both the skill and the incidents.** What protects the result: the 9 test

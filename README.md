@@ -74,6 +74,23 @@ Flagsmith and our log differ by a few runs (an outage, one sandbox error); both 
 
 **Shipped:** we ended the experiment in Flagsmith and rolled Variant_1 out with the same flag. Every new run now gets the skill, with no deploy.
 
+### Is it just one model? No.
+
+After the experiments we ran the same 9 test incidents, skill against no skill, on two
+more models, including one from another family (follow-up tests, 36 runs each, arms
+assigned locally; every run in `experiment/followup/`):
+
+| Model | Family | Resolved: no skill → skill | Runs that hurt users | Tokens per run |
+|---|---|---|---|---|
+| `gpt-6-luna` (experiment 1, 307 runs) | OpenAI | 59% → **100%** | 41 → **0** | −69% |
+| `claude-haiku-5-5` | Anthropic | 61% → **83%** | 1 → **0** | −68% |
+| `gpt-4.1` (older, no reasoning) | OpenAI | 22% → **83%** | 0 → 0 | −57% |
+
+The skill helped every model, the weakest one most, and cut tokens by 57–69% each time.
+One weak spot showed up on both new models: `kolkata_autopay`, where the fix is needed
+in Production **and** Development; with the skill neither model got both right
+(0 of 2 on each). That is the next thing to fix.
+
 ## Experiment 2: we made the skill safer, and the experiment said no
 
 v1 acts on its own. In a real incident a human is on call, and a production change
@@ -247,8 +264,9 @@ python3 -m experiment.run run --n 100       # real runs (Flagsmith assigns each 
 ## Limits, stated plainly
 
 - **The users are agent runs, not people** (allowed by the rules, and the point: the agent is what we test).
-- **One model** (`gpt-6-luna`, reasoning off) and **9 test incidents**. "100%" means all 150 runs on these
-  incidents with this model, not "the skill never fails".
+- **The experiments used one model** (`gpt-6-luna`, reasoning off) and **9 test incidents**. "100%" means all
+  150 runs on these incidents with this model, not "the skill never fails". Two more models (one from
+  another family) were checked in smaller follow-ups: the skill helped both, but not to 100%.
 - **We wrote both the skill and the incidents.** The 9 test incidents were written after the skill, frozen before
   any run, and never used to change it.
 - **The on-call human in experiment 2 is scripted.**
