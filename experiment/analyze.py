@@ -329,7 +329,7 @@ def exp2_section():
     v1, v11 = e["arms"]["skill_v1"], e["arms"]["skill_v1.1"]
     pct = lambda x, k: f"{x[k]}/{x['runs']} ({x[k] / x['runs']:.0%})"
     d = e["resolved_diff"]
-    return f"""<h2>Experiment 2: we made the skill safer, and the experiment said no</h2>
+    return f"""<h2>Experiment 2: I made the skill safer, and the experiment said no</h2>
 <p>v1.1 split the skill into two turns: propose, then act only after a human's yes. It went through its own
 Flagsmith experiment against the shipped v1, on the same flag, with a plan locked before the first run.</p>
 <table><tr><th></th><th>v1 (shipped)</th><th>v1.1</th></tr>
@@ -380,7 +380,7 @@ pre{{background:#05070b;color:#d7ffe6;padding:14px;border-radius:8px;max-height:
 <body><div class="top"><span class="switch"><span class="track"></span>Toggle Wars · Tracks 01 + 04</span>
 <a href="https://github.com/oscarosk/dont-trust-the-skill">Repository, README and skill on GitHub →</a></div>
 <h1>Don't Trust the Skill</h1>
-<p>We A/B tested an AI incident skill with Flagsmith before letting it near production:
+<p>I A/B tested an AI incident skill with Flagsmith before letting it near production:
 {c['runs'] + t['runs']} real agent runs on incidents the skill had never seen.</p>
 <p class="big">Decision: {s['decision']}</p>
 <p><a href="#watch">Watch any of the runs yourself ↓</a></p>

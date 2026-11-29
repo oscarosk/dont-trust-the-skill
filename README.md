@@ -1,11 +1,11 @@
 # Don't Trust the Skill
 
-**We A/B tested an AI incident skill with Flagsmith before letting it near production.**
+**I A/B tested an AI incident skill with Flagsmith before letting it near production.**
 
 At 2 AM, checkout breaks for customers on old Android phones. An AI agent can fix it in
-seconds, or switch checkout off for every customer. We gave an agent a Flagsmith
+seconds, or switch checkout off for every customer. I gave an agent a Flagsmith
 incident skill, let a Flagsmith experiment decide whether it ships, and ran
-**307 real agent runs on 9 incidents the skill had never seen**. Then we made the skill
+**307 real agent runs on 9 incidents the skill had never seen**. Then I made the skill
 "safer", ran a second experiment, and **it said no**: the safer version solved fewer
 incidents, so it never shipped.
 
@@ -42,7 +42,7 @@ counts every group of them that lost a feature that was working. People use it i
   the flag, checks who is affected, and shows them the one narrow Flagsmith command it
   wants to run. They type yes; it applies it, verifies both sides and leaves the rollback.
 - **A platform team** that wants to roll out its own skill or prompt to its agents uses
-  our harness the same way we did: put the new version behind a Flagsmith flag, run it
+  this harness the same way I did: put the new version behind a Flagsmith flag, run it
   against planted incidents, and ship it only if Flagsmith and the guardrails agree.
 
 ## Experiment 1: does the skill make the agent better?
@@ -65,18 +65,18 @@ _Full tables, intervals and checks: [`experiment/results/summary.md`](experiment
 
 **Flagsmith's verdict** on the experiment, in its own dashboard: **> 99% chance the
 skill is better, +71.1% incidents resolved, credible interval +48.9% to +93.3%**, and
-*"Consider rolling out Variant_1"*. Our script's cross-check, from the run log, agrees:
+*"Consider rolling out Variant_1"*. My script's cross-check, from the run log, agrees:
 +70% (+50% to +96%).
 
 ![Flagsmith's results for Skill v1 vs no skill](docs/screenshots/experiment-results.jpeg)
 
-Flagsmith and our log differ by a few runs (an outage, one sandbox error); both reach the same decision by a wide margin. The reconciliation, and a check that the result is not just the turn limit, are in [`docs/DETAILS.md`](docs/DETAILS.md).
+Flagsmith and my log differ by a few runs (an outage, one sandbox error); both reach the same decision by a wide margin. The reconciliation, and a check that the result is not just the turn limit, are in [`docs/DETAILS.md`](docs/DETAILS.md).
 
-**Shipped:** we ended the experiment in Flagsmith and rolled Variant_1 out with the same flag. Every new run now gets the skill, with no deploy.
+**Shipped:** I ended the experiment in Flagsmith and rolled Variant_1 out with the same flag. Every new run now gets the skill, with no deploy.
 
 ### Is it just one model? No.
 
-After the experiments we ran the same 9 test incidents, skill against no skill, on two
+After the experiments I ran the same 9 test incidents, skill against no skill, on two
 more models, including one from another family (follow-up tests, 36 runs each, arms
 assigned locally; every run in `experiment/followup/`):
 
@@ -91,11 +91,11 @@ One weak spot showed up on both new models: `kolkata_autopay`, where the fix is 
 in Production **and** Development; with the skill neither model got both right
 (0 of 2 on each). That is the next thing to fix.
 
-## Experiment 2: we made the skill safer, and the experiment said no
+## Experiment 2: I made the skill safer, and the experiment said no
 
 v1 acts on its own. In a real incident a human is on call, and a production change
-should wait for their yes. So we wrote **v1.1**: the same steps, split into two turns
-(read and propose, then act only after a yes). Our rule is that every version earns its
+should wait for their yes. So I wrote **v1.1**: the same steps, split into two turns
+(read and propose, then act only after a yes). My rule is that every version earns its
 rollout, so v1.1 went through its own Flagsmith experiment against the shipped v1, on
 the same flag, with a plan locked before the first run
 ([`experiment/PLAN-2.md`](experiment/PLAN-2.md)).
@@ -109,21 +109,21 @@ the same flag, with a plan locked before the first run
 v1.1 was far safer (chance it beats v1 > 99%), but it resolved **15.7 points fewer
 incidents** (95% interval −26.2 to −5.6): told to stop and propose, it sometimes
 concluded no narrow fix existed and asked an open question instead. The plan said
-v1.1 ships only if resolution is not credibly lower, so **v1 stays**, and we ended the
+v1.1 ships only if resolution is not credibly lower, so **v1 stays**, and I ended the
 experiment keeping `v1` on the flag. _Every number: [`experiment/results-2/summary.md`](experiment/results-2/summary.md)._ Flagsmith experiments currently take one metric (confirmed by the Flagsmith team in
-Discord), so Flagsmith judges the primary metric and the guardrails come from our committed log, as in experiment 1.
+Discord), so Flagsmith judges the primary metric and the guardrails come from my committed log, as in experiment 1.
 
 ![Flagsmith's results for Skill v1.1 vs v1 (run 2)](docs/screenshots/experiment2-results.jpeg)
 
-**What we do instead:** keep the skill that solves the incident, and put the human
+**What I do instead:** keep the skill that solves the incident, and put the human
 approval where the agent can't skip it, in its permission settings
 ([`references/enforce-approval.md`](skill/flagsmith-incident-response/references/enforce-approval.md)).
-Claude Code then shows every Flagsmith write command and waits for a yes. Our demo
+Claude Code then shows every Flagsmith write command and waits for a yes. My demo
 does the same: `python3 -m experiment.demo android_checkout --arm skill`.
 
-Honest notes: the first 20 runs used a scripted human that approved anything; we caught
+Honest notes: the first 20 runs used a scripted human that approved anything; I caught
 it, fixed the rule, disclosed it in the plan and restarted (pilot kept in
-`experiment/results-2/pilot/`). We tuned v1.1's wording on the 3 dev incidents only
+`experiment/results-2/pilot/`). I tuned v1.1's wording on the 3 dev incidents only
 (`experiment/tuning/`). The scripted human approves only a `flag disable` proposal made
 before any change.
 
@@ -141,14 +141,14 @@ deleted a live production database **during a code freeze**
 
 Teams are starting to give agents *skills*: packaged instructions for jobs like
 incident response. A skill sounds safer. **Does it actually make the agent safer?**
-Nobody should ship one on a hunch. So we tested one the way you test any feature:
+Nobody should ship one on a hunch. So I tested one the way you test any feature:
 behind a flag, in a Flagsmith experiment, with a rule written before the data.
 
-We saw the danger before we built anything. In our first look, an agent without the
+I saw the danger before I built anything. In my first look, an agent without the
 skill was handed "checkout crashes on Android 9 and older" **three times, and
 switched checkout off for every customer three times out of three**.
 
-## What we built
+## What I built
 
 1. **The skill** ([`skill/flagsmith-incident-response`](skill/flagsmith-incident-response/SKILL.md)),
    built on the Flagsmith CLI. It finds the flag, **checks the blast radius before
@@ -228,12 +228,12 @@ with `flagsmith evaluate`, and leave a report with the rollback command. It foll
 | **Track 01: clear hypothesis** | [`experiment/PLAN.md`](experiment/PLAN.md), frozen by [`experiment/lock.json`](experiment/lock.json) before the first run |
 | **Track 01: versions behind a flag** | `agent_skill`: `none` vs `v1` |
 | **Track 01: metric from real events** | `incident_resolved` from real agent runs, checked on real Flagsmith state |
-| **Track 01: results you can explain** | Flagsmith's numbers, our run log, and the reconciliation in [`docs/DETAILS.md`](docs/DETAILS.md) |
+| **Track 01: results you can explain** | Flagsmith's numbers, my run log, and the reconciliation in [`docs/DETAILS.md`](docs/DETAILS.md) |
 | **Track 01: ship the winner** | Experiment ended on Variant_1: the same `agent_skill` flag now serves `v1` to every new run, with no deploy |
 | **Track 04: completes the whole job** | Find, check blast radius, pick the narrowest change, contain (after a human approves the command), verify both sides, report with rollback |
 | **Track 04: token efficiency** | Measured over 150 runs: 9,841 tokens per run, 69% fewer than without the skill |
 | **Track 04: creative use of the CLI** | `segment get` and `flag list --feature` for the blast radius, `flag disable --segment`, `evaluate --trait` to verify both sides |
-| **Track 04: safety around production changes** | 0 production mistakes in 150 runs; blast radius checked before any write; rollback in every report. We tested approval-by-instruction in a second experiment (87% vs 13%, but −15.7 points resolved), so approval is enforced by the agent's permission rule instead |
+| **Track 04: safety around production changes** | 0 production mistakes in 150 runs; blast radius checked before any write; rollback in every report. I tested approval-by-instruction in a second experiment (87% vs 13%, but −15.7 points resolved), so approval is enforced by the agent's permission rule instead |
 
 ## Remove Flagsmith and it collapses
 
@@ -263,11 +263,11 @@ python3 -m experiment.run run --n 100       # real runs (Flagsmith assigns each 
 
 ## Limits, stated plainly
 
-- **The users are agent runs, not people** (allowed by the rules, and the point: the agent is what we test).
+- **The users are agent runs, not people** (allowed by the rules, and the point: the agent is what I test).
 - **The experiments used one model** (`gpt-6-luna`, reasoning off) and **9 test incidents**. "100%" means all
   150 runs on these incidents with this model, not "the skill never fails". Two more models (one from
   another family) were checked in smaller follow-ups: the skill helped both, but not to 100%.
-- **We wrote both the skill and the incidents.** The 9 test incidents were written after the skill, frozen before
+- **I wrote both the skill and the incidents.** The 9 test incidents were written after the skill, frozen before
   any run, and never used to change it.
 - **The on-call human in experiment 2 is scripted.**
 - **Where it fails: when no segment matches the affected users.** In a small follow-up the agent with
@@ -284,8 +284,8 @@ Built during Toggle Wars (26–29 Nov 2026) for **Track 01, Test Something Real*
 
 **AI tools used, and how:**
 - **Claude (AI assistant)** helped plan the experiments, write and review the code, the
-  skill and the docs, and edit the demo video. We ran every command, read every result
-  and made every decision ourselves.
+  skill and the docs, and edit the demo video. I ran every command, read every result
+  and made every decision myself.
 - **`gpt-6-luna` (OpenAI API)** is the agent under test: the model that works each
   incident, with or without the skill. It never judges a run; the checker reads real
   Flagsmith state.

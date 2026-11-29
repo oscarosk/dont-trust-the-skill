@@ -4,26 +4,26 @@ Everything behind the [README](../README.md), for anyone who wants to check it.
 
 ## Experiment 1 in full
 
-### Flagsmith and our log, side by side
+### Flagsmith and my log, side by side
 
-| | Flagsmith dashboard | Our run log |
+| | Flagsmith dashboard | My run log |
 |---|---|---|
 | Runs without the skill | 167 exposures, 58.1% resolved | 157 runs with an outcome, 59% resolved |
 | Runs with the skill | 160 exposures, 99.4% resolved | 150 runs, 100% resolved |
 
 The two records differ by 19 runs, and here is why. A network outage crashed batch 3
-at run 78. Our runner had already queued that batch's remaining runs, and they kept
-running in the background until we stopped it, so about 19 runs reported to Flagsmith
-but never reached our log. (We have since fixed the runner: a crash now cancels every
+at run 78. My runner had already queued that batch's remaining runs, and they kept
+running in the background until I stopped it, so about 19 runs reported to Flagsmith
+but never reached my log. (I have since fixed the runner: a crash now cancels every
 queued run.) Those runs follow the same pattern, and one of them, run 0077, is why the
 skill shows 159 of 160 in Flagsmith: its result was lost in the outage. One more run,
-0055, hit a sandbox error after its exposure and has no outcome in our log. **Both
+0055, hit a sandbox error after its exposure and has no outcome in my log. **Both
 records reach the same decision by a wide margin.**
 
 ### Is it just the turn limit?
 
 Every run had the same budget of 15 turns, set before any run. 28% of runs without
-the skill hit it; every run with the skill finished, in about 8 commands. So we split
+the skill hit it; every run with the skill finished, in about 8 commands. So I split
 the runs without the skill:
 
 | Runs without the skill | Runs | Resolved | Hurt users who were fine |
@@ -36,12 +36,12 @@ Even the runs that finished normally got 29% wrong, and more than a quarter of t
 switched a feature off for people who were fine. Extra turns can't undo damage
 already done.
 
-## Before we tested the skill, we tested our test
+## Before I tested the skill, I tested my test
 
 An **A/A check** on identical values ("same" vs "same", 200 identities): exposures
 92 / 108, chance to be best 75%, credible interval −31.5% to +64.9%, no sample ratio
 warning. The dashboard still said *"Consider rolling out Variant_1"*. That is what
-noise looks like, and why our rule needs **95% and an interval that clears zero**.
+noise looks like, and why my rule needs **95% and an interval that clears zero**.
 
 ![Flagsmith's A/A check: identical versions, and the banner still suggests a winner](screenshots/aa-check.jpeg)
 
@@ -90,10 +90,10 @@ solved it 2 of 2 and `gpt-4.1` 1 of 2.
 
 ## How the experiment stays honest
 
-- **Events that really arrive.** Our first test runs, before the experiment, lost events: with the Python SDK's
+- **Events that really arrive.** My first test runs, before the experiment, lost events: with the Python SDK's
   `max_buffer_items=1`, and without flushing before exit, events never reached
   Flagsmith. The runner now uses the default buffer, calls `flush_events()` after each
-  run and `close()` at the end, and we checked the counts against Flagsmith's
+  run and `close()` at the end, and I checked the counts against Flagsmith's
   exposures (reconciliation above).
 - **Written before the data.** [`experiment/PLAN.md`](../experiment/PLAN.md): hypothesis,
   metrics, decision rule, target (150 runs per arm).
@@ -140,7 +140,7 @@ solved it 2 of 2 and `gpt-4.1` 1 of 2.
   helps both (83% resolved vs 61% and 22% without), but not to 100%.
 - The skill was written after seeing the 3 dev incidents; that is why the experiment
   uses only the 9 test incidents.
-- **We wrote both the skill and the incidents.** What protects the result: the 9 test
+- **I wrote both the skill and the incidents.** What protects the result: the 9 test
   incidents were written after the skill and never used to change it; they were
   frozen before any run; they include types where a segment fix isn't the answer
   (environment-only, already fixed, two environments, look-alike features), and there
