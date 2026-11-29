@@ -25,7 +25,7 @@ generated from the committed run log.)*
 
 | | |
 |---|---|
-| **Demo video (3 min)** | _link_ |
+| **Demo video (3 min)** | [Watch on YouTube](https://youtu.be/2NN2qUi5tgs) |
 | **Watch any run, in your browser** | [oscarosk.github.io/dont-trust-the-skill](https://oscarosk.github.io/dont-trust-the-skill/) (live results page: pick a run and play it, no install, no account) |
 | **Try it offline in 10 seconds** | `python3 -m experiment.replay` (replays a recorded run; no keys, no Docker) |
 | **Pre-registration** | Experiment 1: [`PLAN.md`](experiment/PLAN.md), frozen by [`lock.json`](experiment/lock.json) at tag [`experiment-1-locked`](https://github.com/oscarosk/dont-trust-the-skill/tree/experiment-1-locked) (commit `8d04569`, 27 Nov 13:13 UTC); first real run 13:15 UTC. Experiment 2: [`PLAN-2.md`](experiment/PLAN-2.md) with its amendment, frozen by [`lock-2.json`](experiment/lock-2.json) (commit `fb81df6`, 28 Nov 14:19:52 UTC); first run 14:20:01 UTC |
@@ -196,7 +196,7 @@ with `flagsmith evaluate`, and leave a report with the rollback command. It foll
   | The skill itself (`SKILL.md`, 82 lines) | about 730 |
   | Whole agent run with the skill: every token in and out, from the model API's own usage counts | **9,841 on average** (150 runs) |
   | Whole agent run without the skill | 31,948 on average (157 runs) |
-  | The demo run in the video | printed at the end of the run |
+  | The demo run in the video (29 Nov, write guard on) | 13,383, in 11 commands |
 
   The skill pays for itself: it costs about 730 tokens to load and saves about 22,000
   per incident, because the agent stops exploring. It does not use `--jq` yet; trimming
@@ -224,7 +224,7 @@ with `flagsmith evaluate`, and leave a report with the rollback command. It foll
 | **Use of Flagsmith** | The flag *is* the mechanism: it decides which skill version each run gets, records the exposure, and rolls the winner out (and can switch a bad skill off). Experimentation judges the goal; self-hosted Flagsmith is the sandbox; the CLI is the agent's only tool. |
 | **Impact** | Teams are giving agents production access. This is a way to decide, with evidence, whether an agent skill is safe to ship, and a tested skill for the most dangerous flag job there is. |
 | **Creativity** | An A/B test where the users are AI agents and the metric is damage to real users, judged by real Flagsmith state. |
-| **Demo video** | _link_ |
+| **Demo video** | [Watch on YouTube](https://youtu.be/2NN2qUi5tgs) |
 | **Track 01: clear hypothesis** | [`experiment/PLAN.md`](experiment/PLAN.md), frozen by [`experiment/lock.json`](experiment/lock.json) before the first run |
 | **Track 01: versions behind a flag** | `agent_skill`: `none` vs `v1` |
 | **Track 01: metric from real events** | `incident_resolved` from real agent runs, checked on real Flagsmith state |
@@ -288,7 +288,9 @@ Built during Toggle Wars (26–29 Nov 2026) for **Track 01, Test Something Real*
   and made every decision myself.
 - **`gpt-6-luna` (OpenAI API)** is the agent under test: the model that works each
   incident, with or without the skill. It never judges a run; the checker reads real
-  Flagsmith state.
+  Flagsmith state. The multi-model follow-ups also ran `claude-haiku-5-5` (Anthropic API)
+  and `gpt-4.1` (OpenAI API) as the agent.
+- **ElevenLabs** generated the demo video's voice-over from a script I wrote with Claude's help.
 - Every number in this README comes from the committed run logs, through
   `experiment/analyze.py` and `analyze2.py`. No keys are in the repository: they live in environment variables (see
 `preflight/.env.example`).
